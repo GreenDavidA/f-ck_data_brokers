@@ -484,7 +484,7 @@ def do_optout_all(state, preview=False, everyone=False):
         print('Drafts saved. Nothing sent. Run "optout-all" again to send these together.\n  ' + result['send_page'])
 
 
-def do_send(state, limit=20):
+def do_send(state, limit=20, as_json=False):
     person.need_profile(state)
     queue = tracker.send_queue(state, limit)
     allow_new = not tracker.needs_letters_warning(state)
@@ -505,6 +505,14 @@ def do_send(state, limit=20):
         done = deliver(state, limit, allow_new)
     refused = [line for line in done if tracker.REFUSED in line]
     done = [line for line in done if line not in refused]
+    if as_json:
+        parsed = []
+        for line in refused:
+            ref, _, why = line.partition(tracker.REFUSED)
+            parsed.append({'ref': ref, 'why': why.rstrip(')')})
+        print(json.dumps({'sent': done, 'refused': parsed, 'declined_new': declined_new, 'held_new': held_new,
+                          'waiting_to_send': len(records.unsent(state)), 'held_for_review': tracker.held(state)}))
+        return
     if refused:
         print('Not sent: ' + ', '.join(refused))
     if done:
@@ -583,13 +591,17 @@ def do_chase(state):
         print('\n' + item['broker'] + ' ' + item['why'] + '.\nComplain to ' + item['regulator'] + '. ' + item['how'] + '\nInclude: ' + item['include'])
 
 
-def do_inbox(state):
+def do_inbox(state, as_json=False):
     missing = []
     if mailsettings.load(person.need_profile(state)).get('transport') in cloudmail.PROVIDERS:
         found = inbound.inbox(state, missing=missing, interactive=True)
     else:
         inbound.imap_host(state['profile'])
         found = inbound.inbox(state, mail_password(state['profile'], 'IMAP'), missing=missing)
+    if as_json:
+        aside = state.pop('to_read', []) if state.get('to_read') else []
+        print(json.dumps({'replies': found, 'missing': missing, 'set_aside': aside}))
+        return
     print('\n\n'.join(item['broker'] + ': ' + item['meaning'] for item in found) or 'No new replies.')
     if state.get('to_read'):
         print('\nSet aside by an earlier run, for you to read in your mailbox:\n' + '\n'.join(state.pop('to_read')))
@@ -1017,8 +1029,11 @@ def do_checkform(state, ref, url=''):
             print('  ' + mark.ljust(19) + '  ' + field['label'] + ('  (' + field['asks'] + ')' if field['asks'] else ''))
 
 
-def do_auto(state, limit, send, read):
+def do_auto(state, limit, send, read, as_json=False):
     done = tracker.routine(state, limit, send, read)
+    if as_json:
+        print(json.dumps(done))
+        return
     for label, value, page in [('Brokers new to the list: ', done['new_brokers'], None), ('Letters written:         ', done['letters_written'], None), ('Reminders written:       ', done['reminders_written'], None),
                                ('Sent:                    ', sum('(bounced' not in s and tracker.REFUSED not in s for s in done['sent']), None), ('Waiting for you to send: ', done['waiting_to_send'], 'send_page'), ('Forms waiting for you:   ', done['forms_waiting'], 'forms_page')]:
         print(label + str(value) + ('   ' + done[page] if page and value else ''))

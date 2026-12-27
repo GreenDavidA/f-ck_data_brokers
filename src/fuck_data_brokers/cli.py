@@ -1,10 +1,14 @@
 """The command line: every command, its options, and the entry point."""
 
 import argparse
+import json
 import sys
 from contextlib import contextmanager, suppress
 
 from . import commands, errors, kinds, mcp_server, menu, prompts, regions, registry, replies, roster, simplelogin, storage, tracker
+
+
+JSON_HELP = 'print the result as one JSON object for another program to read; if it fails, plain words instead'
 
 
 def whole_number(text):
@@ -61,18 +65,18 @@ COMMANDS = [
     ('formproblem', 'draft a follow-up for a broken form or verification link, decline extra details, or resume a form on hold',
      [('ref', {}), ('reason', dict(choices=['broken', 'details', 'retry']))]),
     ('checkform', 'read the fields a page marks as required, without testing submission', [('ref', {}), ('url', dict(nargs='?', default='', help='another page of their form, if the one on record is wrong'))]),
-    ('send', 'send the drafts from your own mailbox', [('--limit', dict(type=whole_number, default=20))]),
+    ('send', 'send the drafts from your own mailbox', [('--limit', dict(type=whole_number, default=20)), ('--json', dict(action='store_true', help=JSON_HELP))]),
     ('forms', 'brokers with no email: their form and your details, ready to paste', [('--limit', dict(type=whole_number, default=10)), ('--type', dict(dest='kind', default='', metavar='TYPE', help='only one type of company, for example people-search; run "types" to see them')), ('--match', dict(default='', help='only brokers whose name contains this text')), ('--registered', dict(action='store_true', help='only brokers on a government registry, for this run'))]),
     ('update-list', '(maintainers) write the bundled brokers.json', [('file', dict(nargs='?', default=str(registry.BUNDLED_LIST))), ('--from', dict(dest='files', action='append', default=[], metavar='KEY=FILE', help='a registry file downloaded by hand, for example or=oregon.csv'))]),
     ('sent', 'record that you sent drafts yourself', [('refs', dict(nargs='+', help='references, or "all"; REF:LABEL when several emails wait for one request'))]),
     ('reply', 'read a broker reply and get your answer', [('ref', dict(nargs='?', help='the req-... reference; leave out if the reply contains it')), ('file', dict(nargs='?', help='file with the reply text; otherwise paste it'))]),
     ('chase', 'reminders and complaint routes', []), ('share', 'print what you taught it, with nothing about you in it, to post as an issue', []),
     ('teach', 'it misread a reply: tell it what a few words meant, and it reads the next one itself', [('kind', {}), ('phrase', {})]),
-    ('auto', 'the whole routine in one command; put it on a schedule', [('--limit', dict(type=whole_number, default=20, help='how many new letters each run (default 20)')), ('--send', dict(action='store_true', help='also send using configured mail credentials')), ('--inbox', dict(action='store_true', help='also read replies from your mailbox'))]),
-    ('inbox', 'read the brokers\' replies straight from your own mailbox; it only looks', []),
+    ('auto', 'the whole routine in one command; put it on a schedule', [('--limit', dict(type=whole_number, default=20, help='how many new letters each run (default 20)')), ('--send', dict(action='store_true', help='also send using configured mail credentials')), ('--inbox', dict(action='store_true', help='also read replies from your mailbox')), ('--json', dict(action='store_true', help=JSON_HELP))]),
+    ('inbox', 'read the brokers\' replies straight from your own mailbox; it only looks', [('--json', dict(action='store_true', help=JSON_HELP))]),
     ('update', 'which version this is, and how to get a newer one; it changes nothing itself', []),
     ('password', 'is a password of yours in a known leak? only 5 characters of its fingerprint leave your computer', []),
-    ('status', 'where things stand', []), ('more', 'free privacy steps and links for brokers that use browser or device IDs', []), ('mcp', 'run as an MCP server for your AI', []),
+    ('status', 'where things stand', [('--json', dict(action='store_true', help=JSON_HELP))]), ('more', 'free privacy steps and links for brokers that use browser or device IDs', []), ('mcp', 'run as an MCP server for your AI', []),
 ]
 
 
@@ -171,14 +175,14 @@ def run_command(args):
         storage.save(state)
         return 0
     run = {
-        'setup': lambda: commands.do_setup(state, args.mail, args.remember), 'brokers': lambda: commands.do_import(state), 'chase': lambda: commands.do_chase(state), 'status': lambda: prompts.show(tracker.status(state)), 'more': lambda: commands.do_more(state),
+        'setup': lambda: commands.do_setup(state, args.mail, args.remember), 'brokers': lambda: commands.do_import(state), 'chase': lambda: commands.do_chase(state), 'status': lambda: print(json.dumps(tracker.status(state))) if args.json else prompts.show(tracker.status(state)), 'more': lambda: commands.do_more(state),
         'add': lambda: print('Added ' + roster.add_broker(state, args.name, args.email, args.website)),
         'control': lambda: commands.do_control(state, args.name),
         'letters': lambda: commands.do_letters(state, args.limit, args.match, args.everything, args.my_number, args.registered, args.kind), 'apps': lambda: commands.do_apps(state, args.text, args.off, args.on), 'telecom': lambda: commands.do_telecom(state, args.text, args.phone, args.drop), 'find': lambda: commands.do_find(state, args.text, args.registered, args.kind, args.way), 'types': lambda: commands.do_types(state), 'list': lambda: commands.do_list(state, args.text, args.page, args.hide, args.theirs, args.html), 'skip': lambda: commands.do_skip(state, args.text, args.undo),
         'fix': lambda: commands.do_fix(state, args.text, args.email, args.page, args.undo),
-        'business': lambda: commands.do_business(state, args.switch), 'registered': lambda: commands.do_registered(state, args.switch), 'tagging': lambda: commands.do_tagging(state, args.switch), 'schedule': lambda: commands.do_schedule(state, args.action, args.at, args.every, args.send, args.inbox, args.limit), 'noid': lambda: commands.do_noid(state, args.ref), 'checkform': lambda: commands.do_checkform(state, args.ref, args.url), 'send': lambda: commands.do_send(state, args.limit), 'forms': lambda: commands.do_forms(state, args.limit, args.match, args.registered, args.kind),
+        'business': lambda: commands.do_business(state, args.switch), 'registered': lambda: commands.do_registered(state, args.switch), 'tagging': lambda: commands.do_tagging(state, args.switch), 'schedule': lambda: commands.do_schedule(state, args.action, args.at, args.every, args.send, args.inbox, args.limit), 'noid': lambda: commands.do_noid(state, args.ref), 'checkform': lambda: commands.do_checkform(state, args.ref, args.url), 'send': lambda: commands.do_send(state, args.limit, args.json), 'forms': lambda: commands.do_forms(state, args.limit, args.match, args.registered, args.kind),
         'formproblem': lambda: commands.do_form_problem(state, args.ref, args.reason),
-        'sent': lambda: print('Marked as sent: ' + (', '.join(tracker.record_sent(state, args.refs)) or 'nothing')), 'reply': lambda: commands.do_reply(state, args.ref, args.file), 'auto': lambda: commands.do_auto(state, args.limit, args.send, args.inbox), 'inbox': lambda: commands.do_inbox(state),
+        'sent': lambda: print('Marked as sent: ' + (', '.join(tracker.record_sent(state, args.refs)) or 'nothing')), 'reply': lambda: commands.do_reply(state, args.ref, args.file), 'auto': lambda: commands.do_auto(state, args.limit, args.send, args.inbox, args.json), 'inbox': lambda: commands.do_inbox(state, args.json),
         'teach': lambda: print('Learned. Rules you taught it: ' + str(replies.teach(state, args.kind, args.phrase)['rules_you_taught']) + '. Run "share" to give them to everyone.'),
         'share': lambda: print('\n'.join(replies.share(state)) or 'Nothing taught yet.'),
     }
