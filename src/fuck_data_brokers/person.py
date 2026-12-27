@@ -35,8 +35,6 @@ def set_profile(state, name, email, city, region, country, place, email2='', rep
             profile['batch_state'] = previous['batch_state']
     if previous.get('language'):
         profile['language'] = previous['language']
-    if previous.get('plus_tag'):
-        profile['plus_tag'] = True  # tagging survives a re-run of setup, as the language does
     state['profile'] = profile
     return state['profile']
 
@@ -48,34 +46,19 @@ def own_emails(profile):
 LEGAL = {'inc', 'llc', 'ltd', 'pty', 'limited', 'co', 'corp', 'corporation', 'lp', 'llp', 'plc', 'gmbh', 'bv', 'sa', 'and', 'its', 'the', 'of', 'subsidiaries', 'affiliates', 'formerly'}
 
 
-def broker_slug(broker):
-    """A short label for a broker, safe in a mail address: its name in words, without company suffixes."""
-    words = [w for w in re.findall(r'[a-z0-9]+', str(broker.get('name', '')).lower().replace('.', '')) if w not in LEGAL]
-    return '-'.join(words[:3])[:40].strip('-') or 'broker'
-
-
 def for_broker(profile, broker):
     """With your own catch-all domain, each broker gets an address of its own, such as spokeo@optout.example.com, named after it: mail
-    sold on from it names the broker that sold it. It is reply-only: the letter still finds you by the addresses brokers know.
-    With plus_tag, the same idea on any mailbox that supports + addressing: the letter leaves from your address tagged with the
-    broker's name, avery+spokeo@example.com, while the letter still gives brokers your plain address to find you by."""
-    if profile.get('alias_domain'):
-        return {**profile, 'email': broker_slug(broker) + '@' + profile['alias_domain'], 'email2': ', '.join(lookup_emails(profile)), 'reply_only': True}
-    if profile.get('plus_tag'):
-        base = str(profile.get('email') or '').strip()
-        local, at, domain = base.partition('@')
-        if not at or '+' in local:  # nothing to tag: an address already carrying a tag, or not an address at all
-            return profile
-        return {**profile, 'email': local + '+' + broker_slug(broker) + '@' + domain, 'plus_base': base}
-    return profile
+    sold on from it names the broker that sold it. It is reply-only: the letter still finds you by the addresses brokers know."""
+    if not profile.get('alias_domain'):
+        return profile
+    words = [w for w in re.findall(r'[a-z0-9]+', str(broker.get('name', '')).lower().replace('.', '')) if w not in LEGAL]
+    local = '-'.join(words[:3])[:40].strip('-') or 'broker'
+    return {**profile, 'email': local + '@' + profile['alias_domain'], 'email2': ', '.join(lookup_emails(profile)), 'reply_only': True}
 
 
 def lookup_emails(profile):
     """The addresses a broker is given to find you by. A mailbox made only for these requests is never one of them:
-    no broker can hold it, and listing it would hand them a new address tied to your name. A +tagged sender is never one
-    either: the broker holds the plain address, and a tag they cannot match finds nothing."""
-    if profile.get('plus_base'):
-        return [profile['plus_base']] + [address.strip() for address in str(profile.get('email2') or '').split(',') if address.strip()]
+    no broker can hold it, and listing it would hand them a new address tied to your name."""
     return own_emails({'email2': profile['email2']}) if profile.get('reply_only') and profile.get('email2') else own_emails(profile)
 
 

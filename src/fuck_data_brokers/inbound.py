@@ -238,14 +238,8 @@ def unreadable(state, sent, seen, ref, raw, problem):
 
 
 def yours(profile, mine, sender):
-    """Mail you sent: from one of your addresses, from a +tagged variant of one, or your own copy of a letter sent
-    from a per-broker address."""
-    if sender in mine:
-        return True
-    local, at, domain = sender.partition('@')
-    if at and '+' in local and local.split('+', 1)[0] + '@' + domain in mine:
-        return True
-    return bool(profile.get('alias_domain')) and sender.endswith('@' + profile['alias_domain'])
+    """Mail you sent: from one of your addresses, or your own copy of a letter sent from a per-broker address."""
+    return sender in mine or bool(profile.get('alias_domain')) and sender.endswith('@' + profile['alias_domain'])
 
 
 def message_text(message):

@@ -29,7 +29,6 @@ to the records — the only thing it persists is its own settings (UserDefaults)
 | Mailbox | `setup --mail …` | SMTP/IMAP host, security, users, CA; Remember → Keychain (what schedules use); graph/gmail pipe the client ID, then sign-in finishes in a browser. iCloud: app-specific password from appleid.apple.com. |
 | SimpleLogin aliases | `setup --simplelogin …` | auto / a specific ID / off |
 | Letter language | `setup --language …` | en / de |
-| + tagging | `tagging` | blank shows the current setting |
 | Work contacts | `business` | blank shows the current setting |
 | Registry brokers only | `registered` | blank shows the current setting |
 | Leak check | `password` | secret field; blank skips |

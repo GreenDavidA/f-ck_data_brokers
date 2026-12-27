@@ -1,5 +1,5 @@
 // Who you are and how the tool reaches you: the profile, the mailbox, and the standing decisions
-// (tagging, work contacts, registries). Each screen pipes the exact answers the tool's prompts ask for,
+// (work contacts, registries). Each screen pipes the exact answers the tool's prompts ask for,
 // in the tool's own order — the same sequence a person types at a terminal.
 
 import Foundation
@@ -7,7 +7,7 @@ import Foundation
 enum YouScreens {
     static let group = ScreenGroup(
         id: "you", name: "You & Mail", systemImage: "person.crop.circle",
-        screens: [profile, mailbox, simplelogin, language, tagging, business, registered, leakCheck, update])
+        screens: [profile, mailbox, simplelogin, language, business, registered, leakCheck, update])
 
     static let profile = Screen(
         id: "setup-profile", title: "Your details",
@@ -108,17 +108,6 @@ enum YouScreens {
         blurb: "Write first letters to German-speaking brokers (EU and Austria) in German, or everything in English again.",
         fields: [Field(id: "language", label: "Language", kind: .choice(["en", "de"]), def: "en")],
         build: { v, _ in Run(argv: ["setup", "--language", v.v("language")]) })
-
-    static let tagging = Screen(
-        id: "tagging", title: "+ tagging",
-        blurb: "Every letter leaves from your address tagged with the broker's name (you+broker@yourdomain), so an address "
-            + "a broker leaks or sells names that broker. The letter still lists your plain address for them to search with. "
-            + "Leave blank to see which it is.",
-        fields: [Field(id: "switch", label: "Tagging", kind: .choice(["", "on", "off"]))],
-        build: { v, _ in
-            let sw = v.v("switch")
-            return Run(argv: sw.isEmpty ? ["tagging"] : ["tagging", sw])
-        })
 
     static let business = Screen(
         id: "business", title: "Work contacts",

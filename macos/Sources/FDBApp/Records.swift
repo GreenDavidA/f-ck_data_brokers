@@ -8,7 +8,6 @@ struct FDBState: Decodable {
     struct Profile: Decodable {
         let name: String?
         let email: String?
-        let plus_tag: Bool?
         let place: String?
     }
 
@@ -44,7 +43,6 @@ struct FDBState: Decodable {
 struct Summary {
     var name = ""
     var email = ""
-    var plusTag = false
     var place = ""
     var total = 0
     var byState: [String: Int] = [:]
@@ -112,7 +110,6 @@ final class Records: ObservableObject {
         if let profile = state.profile {
             summary.name = profile.name ?? ""
             summary.email = profile.email ?? ""
-            summary.plusTag = profile.plus_tag == true
             summary.place = profile.place ?? ""
         }
         summary.brokers = state.brokers?.count ?? 0

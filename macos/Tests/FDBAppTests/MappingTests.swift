@@ -101,12 +101,9 @@ final class MappingTests: XCTestCase {
         XCTAssertNil(dropped.stdin)
     }
 
-    func test_sent_and_switches_and_the_blank_template_build_as_the_tool_expects() {
+    func test_sent_refs_and_the_blank_template_build_as_the_tool_expects() {
         let sent = LetterScreens.recordSent.build(values(["refs": "req-1a2b3c4d req-9f8e7d6c"]), Facts())
         XCTAssertEqual(sent.argv, ["sent", "req-1a2b3c4d", "req-9f8e7d6c"])
-
-        XCTAssertEqual(YouScreens.tagging.build(values(["switch": ""]), Facts()).argv, ["tagging"], "blank shows the setting")
-        XCTAssertEqual(YouScreens.tagging.build(values(["switch": "on"]), Facts()).argv, ["tagging", "on"])
 
         let template = LetterScreens.blankOptout.build(values(["region": "cn", "lang": "", "kind": "removal"]), Facts())
         XCTAssertEqual(template.argv, ["optout", "cn", "--kind", "removal"], "a blank language takes the tool's default, so the flag is left out")

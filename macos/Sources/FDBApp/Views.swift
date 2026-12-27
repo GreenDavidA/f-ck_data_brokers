@@ -95,10 +95,6 @@ struct DashboardView: View {
                     if !summary.email.isEmpty {
                         HStack(spacing: 6) {
                             Text(summary.email).foregroundStyle(.secondary)
-                            if summary.plusTag {
-                                Text("+ tagging on").font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(.green.opacity(0.25), in: Capsule())
-                            }
                         }
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
