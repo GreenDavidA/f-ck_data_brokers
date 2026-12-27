@@ -216,6 +216,23 @@ class ProfileTests(FdbCase):
         self.assertTrue(person.address_like('a@' + '.' * 200000 + 'b'))
         self.assertLess(time.perf_counter() - started, 20, 'the first of these alone used to take minutes')
 
+    def test_a_domain_is_read_once_and_judged_as_before(self):
+        # The catch-all domain is judged the way the address is: in one pass, with no pattern, and with the same answer.
+        for domain in ('optout.example.com', 'a.bc', 'x-1.mail.example.net', '1.2.ab', '-.ab'):
+            self.assertTrue(person.domain_like(domain), domain)
+        for text in ('', 'y', 'example', '.com', 'example.', 'example.c', 'example.c0m', 'exa mple.com', 'example..com', 'Example.com', 'ex\u00e4mple.com', 'example.com\n',
+                     'a@example.com', 'example.co m', '.', '..'):
+            self.assertFalse(person.domain_like(text), ascii(text))
+        for answer in ('@OptOut.Example.net', ' optout.example.net '):  # lower case, and an "@" in front or a space around it left off, as before
+            self.assertEqual(person.slip('alias_domain', answer), '')
+            self.assertEqual(person.set_profile({}, 'Avery Exampleton', 'avery@example.com', '', '', '', 'other', alias_domain=answer)['alias_domain'], 'optout.example.net')
+        started = time.perf_counter()
+        for text in ('-' * 400000, ('-' * 50 + '.') * 8000 + '!', '.' * 400000, 'ab.' * 130000 + 'c'):
+            self.assertEqual(person.slip('alias_domain', text), 'That does not look like a domain, such as optout.example.com.')
+            with self.assertRaises(errors.Oops):
+                person.set_profile({}, 'Avery Exampleton', 'avery@example.com', '', '', '', 'other', alias_domain=text)
+        self.assertLess(time.perf_counter() - started, 20)
+
     def test_a_detail_with_a_control_character_is_never_saved_or_shown(self):
         # An assistant could save a name carrying the codes a terminal obeys: one renames the window, one clears it. The
         # next setup printed that name as the answer Enter keeps, and "status" and the password question showed it too.

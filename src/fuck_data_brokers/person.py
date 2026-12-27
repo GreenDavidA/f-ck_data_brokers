@@ -5,7 +5,15 @@ import re
 from . import errors, laws, regions
 
 
-DOMAIN = r'([a-z0-9-]+\.)+[a-z]{2,}'
+LETTERS = frozenset('abcdefghijklmnopqrstuvwxyz')
+LABEL = LETTERS | frozenset('0123456789-')
+
+
+def domain_like(text):
+    """Whether text, already in lower case, has the shape of a domain: one or more labels of a-z, 0-9 and "-" with a dot
+    after each, then an ending of two or more letters. Read once from left to right, like an address below."""
+    *labels, ending = text.split('.')
+    return bool(labels) and all(label and LABEL.issuperset(label) for label in labels) and len(ending) > 1 and LETTERS.issuperset(ending)
 
 
 def address_like(text):
@@ -50,7 +58,7 @@ def slip(field, answer, email=''):
         return 'That does not look like an email address.'
     if field == 'email2' and email.strip().lower() in (address.lower() for address in addresses):
         return 'The other email has to be different from the first one.'
-    if field == 'alias_domain' and answer and not re.fullmatch(DOMAIN, answer.lower().lstrip('@')):
+    if field == 'alias_domain' and answer and not domain_like(answer.lower().lstrip('@')):
         return 'That does not look like a domain, such as optout.example.com.'
     if not showable(' '.join(answer.split())):
         return UNSHOWABLE
@@ -73,7 +81,7 @@ def set_profile(state, name, email, city, region, country, place, email2='', rep
     checks = [(any(c.isalpha() for c in name), 'Enter your full legal name as you use it.'), (all(address_like(address) for address in [email] + others), 'That does not look like an email address.'),
               (email.lower() not in (address.lower() for address in others), 'The other email has to be different from the first one.'), (place in laws.PLACES, 'Where you live must be one of: ' + ', '.join(laws.PLACES)),
               (email2 or not reply_only, 'An address used only for privacy requests needs the address brokers know as the other email, so they can find you.'),
-              (not alias_domain or re.fullmatch(DOMAIN, alias_domain), 'That does not look like a domain, such as optout.example.com.'),
+              (not alias_domain or domain_like(alias_domain), 'That does not look like a domain, such as optout.example.com.'),
               (all(showable(' '.join(str(detail).split())) for detail in (name, email, email2, city, region, country)), UNSHOWABLE)]
     if not all(fine for fine, _ in checks):
         raise errors.Oops(next(why for fine, why in checks if not fine))
