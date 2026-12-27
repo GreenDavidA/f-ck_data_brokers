@@ -1,0 +1,131 @@
+// Running the tool: the same commands a person types, as subprocesses, with their words or --json coming back.
+// Nothing is reimplemented here — the CLI is the workflow, and this is its hands.
+
+import Foundation
+import Combine
+
+@MainActor
+final class Config: ObservableObject {
+    @Published var repoPath: String { didSet { UserDefaults.standard.set(repoPath, forKey: "fdb.repoPath") } }
+    @Published var pythonPath: String { didSet { UserDefaults.standard.set(pythonPath, forKey: "fdb.pythonPath") } }
+    @Published var fdbHome: String { didSet { UserDefaults.standard.set(fdbHome, forKey: "fdb.fdbHome") } }
+
+    init() {
+        let defaults = UserDefaults.standard
+        repoPath = defaults.string(forKey: "fdb.repoPath") ?? ""
+        pythonPath = defaults.string(forKey: "fdb.pythonPath") ?? "/usr/bin/python3"
+        fdbHome = defaults.string(forKey: "fdb.fdbHome") ?? ""
+    }
+
+    /// The folder state.json lives in: the configured one, or the tool's own default.
+    var homeFolder: String {
+        if !fdbHome.isEmpty { return (fdbHome as NSString).expandingTildeInPath }
+        return (NSHomeDirectory() as NSString).expandingTildeInPath + "/.fuck_data_brokers"
+    }
+
+    var stateFile: String { homeFolder + "/state.json" }
+
+    /// How to start the tool: the launcher in a checkout when there is one, the installed package otherwise.
+    var program: [String] {
+        let launcher = (repoPath as NSString).appendingPathComponent("fuck_data_brokers.py")
+        if !repoPath.isEmpty && FileManager.default.isReadableFile(atPath: launcher) {
+            return [pythonPath, launcher]
+        }
+        return [pythonPath, "-m", "fuck_data_brokers"]
+    }
+
+    var canRun: Bool { !repoPath.isEmpty }
+}
+
+struct ToolResult {
+    let status: Int32
+    let out: String
+    let err: String
+    var ok: Bool { status == 0 }
+
+    /// The one JSON object a --json command prints, or nil when it printed words (a failure says its reason in words).
+    var json: [String: Any]? {
+        guard let data = out.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let dict = object as? [String: Any] else { return nil }
+        return dict
+    }
+}
+
+@MainActor
+final class Tool: ObservableObject {
+    @Published private(set) var busy = false
+    @Published private(set) var logLines: [String] = []
+
+    let config: Config
+
+    init(config: Config) {
+        self.config = config
+    }
+
+    func say(_ line: String) {
+        logLines.append(line)
+        if logLines.count > 500 { logLines.removeFirst(logLines.count - 500) }
+    }
+
+    /// Run the tool with the given arguments, exactly as a person would type them. Nothing is invented here:
+    /// the commands are the CLI's own, and their words or --json are what come back.
+    @discardableResult
+    func run(_ arguments: [String], stdin: String? = nil) async -> ToolResult {
+        busy = true
+        defer { busy = false }
+        say("$ " + arguments.joined(separator: " "))
+        let result = await Self.execute(program: config.program, arguments: arguments,
+                                       environment: Self.environment(home: config.fdbHome), stdin: stdin)
+        for line in (result.out + result.err).split(separator: "\n", omittingEmptySubsequences: true) {
+            say("  " + line)
+        }
+        if !result.ok { say("  (exit \(result.status))") }
+        return result
+    }
+
+    static func environment(home: String) -> [String: String] {
+        var environment = ProcessInfo.processInfo.environment
+        if !home.isEmpty { environment["FDB_HOME"] = (home as NSString).expandingTildeInPath }
+        return environment
+    }
+
+    static func execute(program: [String], arguments: [String], environment: [String: String], stdin: String?) async -> ToolResult {
+        await withCheckedContinuation { (continuation: CheckedContinuation<ToolResult, Never>) in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: program[0])
+            process.arguments = Array(program.dropFirst()) + arguments
+            process.environment = environment
+            let outPipe = Pipe(), errPipe = Pipe(), inPipe = Pipe()
+            process.standardOutput = outPipe
+            process.standardError = errPipe
+            process.standardInput = inPipe
+            // A box, not a captured var: the pipe handlers run on other threads, and the box owns its data behind the lock.
+            final class Sink: @unchecked Sendable {
+                let lock = NSLock()
+                var data = Data()
+                func append(_ chunk: Data) { lock.lock(); data.append(chunk); lock.unlock() }
+                func snapshot() -> Data { lock.lock(); defer { lock.unlock() }; return data }
+            }
+            let outSink = Sink(), errSink = Sink()
+            outPipe.fileHandleForReading.readabilityHandler = { outSink.append($0.availableData) }
+            errPipe.fileHandleForReading.readabilityHandler = { errSink.append($0.availableData) }
+            process.terminationHandler = { _ in
+                outPipe.fileHandleForReading.readabilityHandler = nil
+                errPipe.fileHandleForReading.readabilityHandler = nil
+                let out = String(data: outSink.snapshot(), encoding: .utf8) ?? ""
+                let err = String(data: errSink.snapshot(), encoding: .utf8) ?? ""
+                continuation.resume(returning: ToolResult(status: process.terminationStatus, out: out, err: err))
+            }
+            do {
+                try process.run()
+                if let stdin {
+                    try inPipe.fileHandleForWriting.write(contentsOf: Data(stdin.utf8))
+                }
+                inPipe.fileHandleForWriting.closeFile()
+            } catch {
+                continuation.resume(returning: ToolResult(status: -1, out: "", err: "Could not start the tool: \(error.localizedDescription). Check the repository folder and Python in Settings."))
+            }
+        }
+    }
+}
