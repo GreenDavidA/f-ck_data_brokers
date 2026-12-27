@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -196,6 +197,24 @@ class ProfileTests(FdbCase):
             given = {'name': 'Avery Exampleton', 'email': 'avery@example.com', 'email2': '', 'alias_domain': '', 'city': '', 'country': '', 'region': '', field: answer}
             self.assertEqual(person.slip(field, answer, given['email']), '', (field, answer))
             person.set_profile({}, given['name'], given['email'], given['city'], given['region'], given['country'], 'other', given['email2'], False, given['alias_domain'])
+
+    def test_an_address_is_read_once_however_long_it_is(self):
+        # A pattern used to judge an address, and on a long run of dots it tried every way to split them: 32,000 took five
+        # seconds and 200,000 took minutes, with every other command waiting. An assistant can hand setup any text.
+        for address in ('avery@example.com', 'a@b.c', 'avery+brokers@mail.example.org', '\u00e9t\u00e9@ex\u00e4mple.org', 'a@b..c'):
+            self.assertTrue(person.address_like(address), address)
+        for text in ('', 'avery', 'avery@', '@example.com', 'avery@example', 'avery@.com', 'avery@example.', 'a@b@c.d', 'avery @example.com', 'avery@exam ple.com',
+                     'avery@example.com\n', 'avery\u00a0x@example.com', '@', '@.', 'a@.'):
+            self.assertFalse(person.address_like(text), ascii(text))
+        long_ones = ('a@' + '.' * 200000 + '@', 'a@' + 'b.' * 100000 + ' c', '@' * 200000, '.' * 200000, 'a' * 200000 + '@' + 'b' * 200000)
+        started = time.perf_counter()
+        for text in long_ones:
+            self.assertEqual(person.slip('email', text), 'That does not look like an email address.')
+            self.assertEqual(person.slip('email2', 'other@example.org, ' + text, 'avery@example.com'), 'That does not look like an email address.')
+            answer = mcp_server.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_setup', 'arguments': {'name': 'Avery Exampleton', 'email': text, 'place': 'other'}}})['result']
+            self.assertEqual((answer['isError'], answer['content'][0]['text']), (True, 'That does not look like an email address.'))
+        self.assertTrue(person.address_like('a@' + '.' * 200000 + 'b'))
+        self.assertLess(time.perf_counter() - started, 20, 'the first of these alone used to take minutes')
 
     def test_a_californian_is_told_about_the_states_own_service(self):
         answers = iter(['Avery Exampleton', 'avery@example.com', '', '', '', '', '', '1'])

@@ -5,7 +5,16 @@ import re
 from . import errors, laws, regions
 
 
-ADDRESS, DOMAIN = r'[^@\s]+@[^@\s]+\.[^@\s]+', r'([a-z0-9-]+\.)+[a-z]{2,}'
+DOMAIN = r'([a-z0-9-]+\.)+[a-z]{2,}'
+
+
+def address_like(text):
+    """Whether text has the shape of an email address: something, one "@", then a domain with a dot inside it, and no
+    space anywhere. Read once from left to right. A pattern for the same shape tried every way to split the text, which
+    took seconds on a long run of dots, and an assistant can hand setup such a run."""
+    local, at, domain = text.partition('@')
+    return bool(local and at) and '@' not in domain and '.' in domain[1:-1] and not any(c.isspace() for c in text)
+
 
 
 def slip(field, answer, email=''):
@@ -15,7 +24,7 @@ def slip(field, answer, email=''):
     addresses = [part.strip() for part in answer.split(',') if part.strip()] if field == 'email2' else [answer]
     if field == 'name' and not any(c.isalpha() for c in answer):
         return 'Enter your full legal name as you use it.'
-    if field in ('email', 'email2') and not all(re.fullmatch(ADDRESS, address) for address in addresses):
+    if field in ('email', 'email2') and not all(address_like(address) for address in addresses):
         return 'That does not look like an email address.'
     if field == 'email2' and str(email).strip().lower() in (address.lower() for address in addresses):
         return 'The other email has to be different from the first one.'
@@ -36,7 +45,7 @@ def set_profile(state, name, email, city, region, country, place, email2='', rep
     email, reply_only, alias_domain = str(email).strip(), reply_only is True, str(alias_domain or '').strip().lower().lstrip('@')
     others = [address.strip() for address in str(email2 or '').split(',') if address.strip()]  # brokers may hold several
     email2 = ', '.join(others)
-    checks = [(any(c.isalpha() for c in name), 'Enter your full legal name as you use it.'), (all(re.fullmatch(ADDRESS, address) for address in [email] + others), 'That does not look like an email address.'),
+    checks = [(any(c.isalpha() for c in name), 'Enter your full legal name as you use it.'), (all(address_like(address) for address in [email] + others), 'That does not look like an email address.'),
               (email.lower() not in (address.lower() for address in others), 'The other email has to be different from the first one.'), (place in laws.PLACES, 'Where you live must be one of: ' + ', '.join(laws.PLACES)),
               (email2 or not reply_only, 'An address used only for privacy requests needs the address brokers know as the other email, so they can find you.'),
               (not alias_domain or re.fullmatch(DOMAIN, alias_domain), 'That does not look like a domain, such as optout.example.com.')]
