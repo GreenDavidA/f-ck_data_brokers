@@ -1,4 +1,9 @@
-# Package the Mac app for the owner's own machines
+# Package the Mac app for the owner's own machines.
+#
+# Steps are the standard ones — checkout, swift test, swift build, bundle with
+# the tools macOS ships (cp, sed, codesign, ditto), upload-artifact — so CI
+# depends on nothing bespoke. macos/build.sh does the same job in one command
+# for local debugging; CI deliberately does not call it.
 #
 # This is the only workflow on this private mirror: upstream's six were removed
 # (see the commit on main) so that enabling Actions cannot spend the monthly
@@ -24,11 +29,23 @@ jobs:
         working-directory: macos
         run: swift test
 
-      - name: Build and bundle FDB.app
-        run: ./macos/build.sh
+      - name: Build release binary
+        working-directory: macos
+        run: swift build -c release
 
-      - name: Zip the app
-        run: cd macos/build && ditto -c -k --keepParent FDB.app FDB.zip
+      - name: Bundle FDB.app
+        working-directory: macos
+        run: |
+          APP=build/FDB.app
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp .build/release/FDBApp "$APP/Contents/MacOS/FDBApp"
+          sed "s/__VERSION__/1.0.${GITHUB_RUN_NUMBER}/" Info.plist > "$APP/Contents/Info.plist"
+          codesign --force --sign - "$APP"
+
+      - name: Archive the app
+        working-directory: macos/build
+        run: ditto -c -k --keepParent FDB.app FDB.zip
 
       - name: Upload
         uses: actions/upload-artifact@v4

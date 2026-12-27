@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Build the app and bundle it the way macOS expects: a .app with an Info.plist, signed ad-hoc so it runs locally.
 # No Xcode project file: the Swift package is the source of truth, and this script assembles the bundle around it.
+# For local debugging — CI packages the app with standard steps of its own (.github/workflows/package-app.yml).
 set -euo pipefail
 cd "$(dirname "$0")"
 
