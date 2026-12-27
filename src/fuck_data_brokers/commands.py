@@ -10,7 +10,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from . import VERSION, addresses, batch, cloudmail, coverage, errors, formcheck, inbound, kinds, laws, mailsettings, outbound, pages, person, prompts, records, regions, registry, replies, roster, storage, telecom, templates, tracker
+from . import VERSION, addresses, batch, cloudmail, coverage, errors, formcheck, inbound, kinds, laws, mailsettings, outbound, pages, person, prompts, records, regions, registry, replies, roster, schedule, storage, telecom, templates, tracker
 
 
 def pick_place(default):
@@ -957,6 +957,32 @@ def do_tagging(state, switch=''):
     else:
         print('\n+ tagging: OFF — letters leave from your plain address, ' + str(profile['email']) + '.')
         print('Run "tagging on" to tag each broker\'s letter with your own + address, so an address a broker leaks or sells names that broker.')
+
+
+def do_schedule(state, action='status', at='09:00', every=0, send=False, inbox=False, limit=20):
+    """Put "auto" on the Mac's own schedule as a LaunchAgent, show it, run it now, or take it down."""
+    action = str(action or 'status').lower()
+    if action not in ('install', 'status', 'run', 'remove'):
+        raise errors.Oops('Use "schedule install", "schedule status", "schedule run" or "schedule remove".')
+    if action == 'status':
+        prompts.show(schedule.status())
+        return
+    person.need_profile(state)
+    if action == 'remove':
+        schedule.remove()
+        print('The schedule is taken down. Nothing runs on its own now; "auto" still works whenever you run it.')
+        return
+    extra = ['--limit', str(limit)] + (['--send'] if send else []) + (['--inbox'] if inbox else [])
+    if action == 'run':
+        schedule.run_now()
+        print('Started a run now. Its words go to ' + str(schedule.log_path()) + '; check with "schedule status".')
+        return
+    path = schedule.install(extra, at, every)
+    print('Installed the schedule at ' + str(path))
+    print('Each run writes "auto' + (' --send' if send else '') + (' --inbox' if inbox else '') + '" and its words go to ' + str(schedule.log_path()) + '.')
+    if send:
+        print('For a scheduled run to sign in, run "setup --mail smtp --remember" so the app password goes to your Keychain, '
+              'or set FDB_SMTP_PASS for the run. Without one, a run writes letters and holds them.')
 
 
 def do_noid(state, ref):
