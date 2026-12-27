@@ -935,6 +935,30 @@ def apps_menu(state):
         do_apps(state, off=choice == 'off', on=choice == 'on')
 
 
+def do_tagging(state, switch=''):
+    """Show whether + tagging is on, or turn it on or off. With it on, every letter leaves from your own address
+    tagged with the broker's name — avery+spokeo@example.com — while the letter still gives brokers your plain
+    address to find you by. A tagged address sold or leaked names the broker that sold it."""
+    profile = person.need_profile(state)
+    switch = str(switch or '').strip().lower()
+    if switch not in ('', 'on', 'off'):
+        raise errors.Oops('Use "tagging on" or "tagging off".')
+    if profile.get('alias_domain'):
+        print('\nYour catch-all domain already gives each broker an address of its own, named after it; + tagging is not needed.')
+        return
+    if switch:
+        profile['plus_tag'] = switch == 'on'
+    local, _, domain = str(profile['email']).partition('@')
+    if profile.get('plus_tag'):
+        print('\n+ tagging: ON — every letter leaves from your address tagged with the broker\'s name, such as '
+              + local.split('+', 1)[0] + '+spokeo@' + domain + '.')
+        print('The letter still gives brokers your plain address to find you by, and replies and copies of what you sent come back to your mailbox.')
+        print('Letters not yet sent pick the setting up when they go. Run "tagging off" to send from your plain address again.')
+    else:
+        print('\n+ tagging: OFF — letters leave from your plain address, ' + str(profile['email']) + '.')
+        print('Run "tagging on" to tag each broker\'s letter with your own + address, so an address a broker leaks or sells names that broker.')
+
+
 def do_noid(state, ref):
     result = tracker.form_demands_id(state, ref)
     print('\n' + result['broker'] + ': ' + result['meaning'])
