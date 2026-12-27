@@ -7,9 +7,18 @@ conversation and the code disagree.
 
 A private, personal branch of [gary23w/f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) —
 a tool that writes and sends data-removal requests to brokers — plus the macOS
-features built on it here. It is mirrored to `GreenDavidA/f-ck_data_brokers-private`
+features built on it here. It is mirrored to
+[GreenDavidA/f-ck_data_brokers](https://github.com/GreenDavidA/f-ck_data_brokers)
 and **never contributed upstream**. The repo holds code only: `state.json`,
 letters and mail settings never leave the machine.
+
+The mirror is a **copy, not a fork, on purpose**: GitHub keeps every fork of a
+public repository public, and a fork would publish this branch's personal
+commits — the app, the schedule, every experiment. A copy plus an `upstream`
+remote gives the same refresh path (`git fetch upstream && git merge upstream/main`)
+with nothing exposed. What a copy forgoes — the "forked from" link, the
+Sync-fork button, one-click PRs to upstream — is exactly what this branch
+never wants.
 
 ## The app is a first-class surface
 
