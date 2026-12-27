@@ -25,10 +25,17 @@ never wants.
 The Mac app is not a thin wrapper to be grudgingly maintained. It is the primary
 way a person works with this tool, and it is held to four bars:
 
-1. **Parity floor.** The app does, at minimum, everything the CLI can do. Every
-   command has a screen (today: all but `mcp` and `update-list` — see Open
-   questions). A new command upstream earns a screen, and the drift check fails
-   loudly until it has one.
+1. **Parity floor.** The app does, at minimum, every command a person performs
+   as part of exercising their rights. Every such command has a screen; a new
+   command upstream earns a screen, and the drift check fails loudly until it
+   has one. Named exceptions, each recorded with its reason:
+   - `mcp` — runs the tool as a server for an AI client; its user is not a
+     person at a window. If AI-driven operation is ever wanted, it earns a
+     settings info panel (the config snippet to paste into the AI client),
+     not a screen.
+   - `update-list` — the list maintainer's tool for rewriting the bundled
+     broker registry from downloaded CSVs; users receive updated lists by
+     syncing from upstream, never by running this.
 2. **Native where logical.** Where macOS can do better than a terminal, the app
    does: background scheduling (a LaunchAgent behind `schedule`, not a cron
    script), notifications, native windows over pipe-driven prompts. Native
@@ -42,6 +49,10 @@ way a person works with this tool, and it is held to four bars:
    own behavior, not reinvented in Swift. The app may exceed the CLI with native
    features, but it may not fork the tool's meaning — that is what keeps
    upstream refreshes cheap.
+
+**Parked (2026-12-27):** deeper dashboard visibility and subscribable event
+notifications are deferred — there are more fundamental issues to solve first
+(see Open questions). The goals stand; the work waits for the contract layer.
 
 ## How the app is built
 
@@ -87,23 +98,32 @@ No App Store — the $99 developer account is not part of this. Instead:
 
 | Goal | State |
 |---|---|
-| Parity floor | All commands screened except `mcp`, `update-list`; guarded by the drift check |
+| Parity floor | All person-facing commands screened; `mcp` and `update-list` are named exceptions above; guarded by the drift check |
 | Native scheduling | Done — `schedule` installs a LaunchAgent behind `auto` |
-| Notifications | Done — UserNotifications on run results (basic) |
-| Visibility | Dashboard shows counts and state; deeper effort history not built yet |
-| Interface seam | `Screen.build → Run → Tool` + `Records` decoder; views mostly render-only |
-| Packaging Action | Added with this document; first run pending |
+| Notifications | Schedule-run notifications done; event subscriptions parked until the contract layer lands |
+| Visibility | Dashboard shows counts and state; deeper views parked until the contract layer lands |
+| Interface seam | `Screen.build → Run → Tool` + `Records` decoder; views mostly render-only. The contract spec below is the proposed formalization |
+| Packaging Action | Added; standard steps; first run pending on enabling Actions |
 | Mailbox setup | Pending on the owner: app-specific password → `setup --mail smtp --remember` → `schedule install` |
 
 ## Open questions
 
-1. **`mcp` and `update-list`:** excluded from screens as "not daily actions."
-   Does the parity floor mean they get screens too, or do they stay excluded
-   permanently?
-2. **Visibility depth:** how far should "total effort" go — a per-broker timeline,
-   sent/answered/chased statistics, a progress-over-time view?
-3. **Notification scope:** which events should notify beyond schedule runs —
-   letters ready, a reply arrived, a form asking for more?
-4. **Seam formalization:** is the current `Run`/argv mapping enough, or should the
-   interaction become a formal protocol layer (e.g. a `ToolRunning` protocol the
-   screens depend on) before the next round of screens?
+1. ~~`mcp` and `update-list`~~ — resolved 2026-12-27: named exceptions above.
+2. **The contract layer (the current fundamental work).** A machine-readable
+   specification of each command's control path — inputs (flags, positionals,
+   choices, defaults), prompts (order, wording, secret-or-not, skip rules) and
+   outputs (structured where the CLI offers `--json`, otherwise how the app
+   presents the result) — recorded as an intermediary between CLI and app.
+   Screens are then hand-designed *against* the spec: each one we explicitly
+   decide to build gets its user flow, its controls and their mapping decided
+   on purpose. Drift is then computed on both ends: CLI ↔ spec (checked from
+   the tool's own `COMMANDS` table and prompt anchors) and spec ↔ app screens
+   (coverage: every input mapped or defaulted, every prompt answered or
+   skipped, every output presented or named). Pending decisions: spec format
+   and home; how much is generated versus hand-written; output presentation
+   policy. Proposed home for the design: `docs/app-contract.md`.
+3. **Mirror visibility.** Private copy (today) versus a real public fork. A
+   fork of a public repository cannot be private; the owner said privacy was
+   never the intent, so this is an explicit choice to make, not a default.
+   Affects: what is public, the fork's Sync/PR affordances, and how the
+   packaging workflow and the upstream-workflow purge carry over.
