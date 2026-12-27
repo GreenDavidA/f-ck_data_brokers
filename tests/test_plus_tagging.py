@@ -71,17 +71,17 @@ class PlusTaggingTests(FdbCase):
         self.assertFalse(inbound.yours(profile, mine, 'avery@elsewhere.example'))
 
     def test_letters_go_out_from_the_tagged_address_and_come_back_to_the_plain_one(self):
-        person.set_profile(self.state, 'Avery Exampleton', 'avery@gmail.com', 'Sampleville', 'CA', 'USA', 'california')
+        person.set_profile(self.state, 'Avery Exampleton', 'avery@example.com', 'Sampleville', 'CA', 'USA', 'california')
         roster.import_registry(self.state, REGISTRY)
         self.state['profile']['plus_tag'] = True
         tracker.accept_letters_warning(self.state)
         letter = tracker.prepare(self.state, 1)[0]
-        self.assertIn('avery@gmail.com', letter['body'], 'the letter gives the broker the plain address to find you by')
+        self.assertIn('avery@example.com', letter['body'], 'the letter gives the broker the plain address to find you by')
         self.assertNotIn('avery+', letter['body'], 'the tag is for the headers, not for the broker to search with')
         seen, server, no_wait = self.mail_server()
-        with server, no_wait, mock.patch.dict('os.environ', {'FDB_SMTP_HOST': 'smtp.gmail.com'}):
+        with server, no_wait, mock.patch.dict('os.environ', {'FDB_SMTP_HOST': 'smtp.example-host.com'}):
             tracker.send_all(self.state, 1, 'app-password-for-test')
         message = seen['messages'][0]
-        self.assertEqual(message['From'], 'avery+example-broker-1@gmail.com')
-        self.assertEqual(message['Bcc'], 'avery@gmail.com', 'a copy of what you sent comes back to the plain address')
-        self.assertIn('avery@gmail.com', message.get_content(), 'the broker was given the plain address in the letter')
+        self.assertEqual(message['From'], 'avery+example-broker-1@example.com')
+        self.assertEqual(message['Bcc'], 'avery@example.com', 'a copy of what you sent comes back to the plain address')
+        self.assertIn('avery@example.com', message.get_content(), 'the broker was given the plain address in the letter')
