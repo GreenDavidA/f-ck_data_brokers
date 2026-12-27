@@ -1,0 +1,143 @@
+// The mapping's behaviour, asserted where it lives: what each screen pipes, in what order, and when.
+// The Python side (tests/test_macos_screens.py) pins the tool's side of the contract — the prompt
+// orders and command table these closures were written against. Together the two ends cannot drift
+// silently: a change on either side fails a test that names what to update.
+
+import XCTest
+@testable import FDBApp
+
+final class MappingTests: XCTestCase {
+
+    /// The answer lines a run would pipe, without the empty piece the final newline leaves.
+    private func answers(_ run: Run) -> [String] {
+        guard let stdin = run.stdin else { return [] }
+        var parts = stdin.components(separatedBy: "\n")
+        if parts.last == "" { parts.removeLast() }
+        return parts
+    }
+
+    private func values(_ text: [String: String] = [:], _ toggles: [String: Bool] = [:]) -> Values {
+        Values(text: text, toggles: toggles)
+    }
+
+    func test_letters_pipes_the_warning_only_while_the_tool_would_ask() {
+        let screen = LetterScreens.letters
+        let asked = screen.build(values(["warning": "y"]), Facts(warningNeeded: true))
+        XCTAssertEqual(asked.argv.first, "letters")
+        XCTAssertEqual(answers(asked).first, "y")
+
+        let answered = screen.build(values(["warning": "y"]), Facts(warningNeeded: false))
+        XCTAssertNil(answered.stdin, "the tool does not ask once the warning is answered; piping y anyway would feed the next prompt")
+
+        let refused = screen.build(values(["warning": "n"]), Facts(warningNeeded: true))
+        XCTAssertEqual(answers(refused).first, "n")
+
+        let phone = screen.build(values(["warning": "y", "myPhone": "+852 123"], ["myNumber": true]), Facts(warningNeeded: true))
+        XCTAssertEqual(answers(phone), ["y", "+852 123"], "the warning comes first, then the number the tool asks for")
+        XCTAssertTrue(phone.argv.contains("--my-number"))
+
+        let noPhone = screen.build(values([:], ["myNumber": false]), Facts(warningNeeded: false))
+        XCTAssertNil(noPhone.stdin)
+    }
+
+    func test_reply_ends_the_paste_with_a_lone_dot() {
+        let screen = ReplyScreens.reply
+        let known = screen.build(values(["paste": "Dear Sir,\nremove me.\n", "ref": "req-1a2b3c4d"]), Facts())
+        XCTAssertTrue(known.stdin!.hasSuffix(".\n"), "the tool reads until a line containing only a dot")
+        XCTAssertTrue(known.stdin!.contains("remove me.\n.\n"))
+        XCTAssertEqual(known.argv, ["reply", "req-1a2b3c4d"])
+
+        let unknown = screen.build(values(["paste": "we received your request", "refIfMissing": "req-9f8e7d6c"]), Facts())
+        XCTAssertTrue(unknown.stdin!.hasSuffix("\n.\nreq-9f8e7d6c\n"), "the reference is offered only after the dot, where the tool asks")
+
+        let fromFile = screen.build(values(["file": "/tmp/reply.txt", "ref": "req-1a2b3c4d"]), Facts())
+        XCTAssertNil(fromFile.stdin, "a file is read by the tool; nothing is piped")
+        XCTAssertEqual(fromFile.argv, ["reply", "req-1a2b3c4d", "/tmp/reply.txt"])
+    }
+
+    func test_setup_profile_asks_reply_only_only_with_a_second_address() {
+        let screen = YouScreens.profile
+        let alone = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com", "place": "oregon"]), Facts())
+        XCTAssertEqual(answers(alone), ["Avery Exampleton", "avery@example.com", "", "", "", "", "", "oregon"],
+                       "name, email, email2, alias, country, city, region, place — no reply_only answer without a second address")
+
+        let pair = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com",
+                                        "email2": "avery2@example.com", "reply_only": "y"]), Facts())
+        XCTAssertEqual(answers(pair), ["Avery Exampleton", "avery@example.com", "avery2@example.com", "y", "", "", "", "", ""])
+    }
+
+    func test_mailbox_pipes_what_each_provider_asks() {
+        let screen = YouScreens.mailbox
+        let clear = screen.build(values(["provider": "clear"]), Facts())
+        XCTAssertEqual(clear.argv, ["setup", "--mail", "clear"])
+        XCTAssertNil(clear.stdin)
+
+        let smtp = screen.build(values(["provider": "smtp", "smtp_server": "smtp.mail.me.com:587", "smtp_password": "pw1"],
+                                       ["remember": true]), Facts())
+        XCTAssertEqual(smtp.argv, ["setup", "--mail", "smtp", "--remember"])
+        XCTAssertEqual(answers(smtp).count, 9, "server, security, user; server, security, user; CA; then the two passwords")
+        XCTAssertEqual(answers(smtp).first, "smtp.mail.me.com:587")
+
+        let graph = screen.build(values(["provider": "graph", "oauth_id": "client-1", "tenant": "common"]), Facts())
+        XCTAssertEqual(answers(graph), ["client-1", "common"])
+
+        let gmail = screen.build(values(["provider": "gmail", "oauth_id": "client-1"]), Facts())
+        XCTAssertEqual(answers(gmail), ["client-1"], "gmail has no tenant question")
+    }
+
+    func test_telecom_pipes_the_number_only_when_the_tool_would_ask() {
+        let screen = BrokerScreens.telecom
+        let named = screen.build(values(["text": "Bell"]), Facts())
+        XCTAssertEqual(answers(named), [""], "the tool asks for the number; a blank line leaves it out")
+
+        let withNumber = screen.build(values(["text": "Bell", "phone": "+1 555 0199"]), Facts())
+        XCTAssertNil(withNumber.stdin, "--phone answers the question before it is asked")
+        XCTAssertTrue(withNumber.argv.contains("--phone"))
+
+        let listed = screen.build(values(), Facts())
+        XCTAssertNil(listed.stdin, "no carrier named: the tool lists them and asks nothing")
+
+        let dropped = screen.build(values(["text": "Bell"], ["drop": true]), Facts())
+        XCTAssertNil(dropped.stdin)
+    }
+
+    func test_sent_and_switches_and_the_blank_template_build_as_the_tool_expects() {
+        let sent = LetterScreens.recordSent.build(values(["refs": "req-1a2b3c4d req-9f8e7d6c"]), Facts())
+        XCTAssertEqual(sent.argv, ["sent", "req-1a2b3c4d", "req-9f8e7d6c"])
+
+        XCTAssertEqual(YouScreens.tagging.build(values(["switch": ""]), Facts()).argv, ["tagging"], "blank shows the setting")
+        XCTAssertEqual(YouScreens.tagging.build(values(["switch": "on"]), Facts()).argv, ["tagging", "on"])
+
+        let template = LetterScreens.blankOptout.build(values(["region": "cn", "lang": "", "kind": "removal"]), Facts())
+        XCTAssertEqual(template.argv, ["optout", "cn", "--kind", "removal"], "a blank language takes the tool's default, so the flag is left out")
+    }
+
+    func test_checks_refuse_what_the_tool_would_reject() {
+        XCTAssertNotNil(BrokerScreens.add.check(values(["name": "Someone", "email": "not-an-address"])))
+        XCTAssertNil(BrokerScreens.add.check(values(["name": "Someone", "email": "someone@example.com"])))
+        XCTAssertNotNil(LetterScreens.letters.check(values(["limit": "many"])))
+        XCTAssertNil(LetterScreens.letters.check(values(["limit": "20"])))
+        XCTAssertNotNil(ReplyScreens.reply.check(values()))
+        XCTAssertNotNil(LetterScreens.recordSent.check(values()))
+        XCTAssertNotNil(SeeScreens.list.check(values(["theirsRef": "req-1a2b3c4d"])), "Theirs needs both halves")
+    }
+
+    func test_run_lines_helper() {
+        XCTAssertNil(Run.lines([]))
+        XCTAssertEqual(Run.lines([""]), "\n", "a blank answer is a line of its own: it accepts the tool's default")
+        XCTAssertEqual(Run.lines(["a", ""]), "a\n\n")
+    }
+
+    func test_every_screen_builds_a_command_and_ids_are_unique() {
+        var ids = Set<String>()
+        for screen in Catalog.screens {
+            XCTAssertTrue(ids.insert(screen.id).inserted, "duplicate screen id " + screen.id)
+            XCTAssertFalse(screen.title.isEmpty, screen.id)
+            XCTAssertFalse(screen.blurb.isEmpty, screen.id)
+            let run = screen.build(Values(), Facts())
+            XCTAssertFalse(run.argv.isEmpty, screen.id)
+            XCTAssertFalse(run.argv[0].isEmpty, screen.id)
+            XCTAssertFalse(run.argv[0].hasPrefix("-"), screen.id + " starts its argv with a flag")
+        }
+    }
+}

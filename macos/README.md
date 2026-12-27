@@ -100,17 +100,34 @@ so nothing here fights with upstream merges.
 
 ## Keeping the screens honest across upstream merges
 
-The screens are curated from the CLI's own `COMMANDS` table and prompt sequences. When you refresh from upstream
-(see the repo README), re-check two things after merging:
+Two automated checks, run after every merge from upstream:
 
-1. `grep -n "COMMANDS = \[" -A 60 src/fuck_data_brokers/cli.py` — a new command or a changed flag deserves a
-   screen or an edit in `macos/Sources/FDBApp/Screens*.swift`.
-2. The prompt order of the interactive commands the app pipes answers into: `do_setup` (profile fields),
-   `mailsettings.configure` (SMTP/IMAP/CA/passwords), `cloudmail.configure` (OAuth), `do_reply` (paste-then-dot),
-   `do_optout_all` (residence → state → menu). A changed order means a changed `build` closure.
+```
+python3 -m unittest tests.test_macos_screens   # from the repository folder
+cd macos && swift test
+```
 
-The `state.json` decoder in `Records.swift` reads only what a dashboard needs; an upstream rename degrades to
-"records cannot be read", never to a crash.
+The Python check (`tests/test_macos_screens.py`) reads the app's mapping out of the Swift sources and
+compares it with the tool's own `COMMANDS` table: every command must have a screen (except `mcp` and
+`update-list`), no screen may run a command the CLI does not have, and the prompt order and wording of
+the commands the app pipes answers into are pinned — `do_setup`'s field order, the letters warning and
+phone prompts, the reply paste's dot, the regional batch's questions, the mail settings and OAuth
+questions, telecom and the leak check. A merge that reorders, renames or removes any of them fails the
+test, and the failure names the screen whose `build` closure must change.
+
+The Swift tests (`macos/Tests/FDBAppTests/MappingTests.swift`) assert the mapping's side: the letters
+warning is piped only while the tool would ask it, the reply paste ends with the lone dot, the profile
+interview omits the reply-only answer without a second address, each mail provider gets exactly the
+answers it asks for, telecom's number is piped only when the tool would ask, and every screen builds a
+real command. Together the two ends cannot drift silently.
+
+If a check fails, the fix is in the mapping, not the tool: update the screen's fields or `build`
+closure in `macos/Sources/FDBApp/Screens*.swift` (and the matching anchor in the Python test) to match
+what the merged CLI now does.
+
+The `state.json` decoder in `Records.swift` is the third line of defence: it reads only what a dashboard
+needs, so an upstream rename of a record field degrades to "records cannot be read" on the Dashboard,
+never to a crash or a wrong number.
 
 ## What is NOT here
 
