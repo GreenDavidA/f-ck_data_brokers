@@ -1,0 +1,153 @@
+// Who you are and how the tool reaches you: the profile, the mailbox, and the standing decisions
+// (tagging, work contacts, registries). Each screen pipes the exact answers the tool's prompts ask for,
+// in the tool's own order — the same sequence a person types at a terminal.
+
+import Foundation
+
+enum YouScreens {
+    static let group = ScreenGroup(
+        id: "you", name: "You & Mail", systemImage: "person.crop.circle",
+        screens: [profile, mailbox, simplelogin, language, tagging, business, registered, leakCheck, update])
+
+    static let profile = Screen(
+        id: "setup-profile", title: "Your details",
+        blurb: "The setup interview, as fields: what the brokers receive in every letter. Saved on this computer only. "
+            + "A dash (-) in an optional field clears a saved value; blank keeps it.",
+        fields: [
+            Field(id: "name", label: "Full legal name", kind: .text),
+            Field(id: "email", label: "Email address (brokers reply here)", kind: .text),
+            Field(id: "email2", label: "Other emails brokers may have", kind: .text, placeholder: "comma separated; - to clear",
+                  help: "If you list one, setup also asks whether your first address is new and made only for these requests."),
+            Field(id: "reply_only", label: "First address is new, for these requests only", kind: .choice(["", "y", "n"]),
+                  help: "Only asked when you list another email. With y, letters give brokers only the other one.", def: "n"),
+            Field(id: "alias_domain", label: "Your own catch-all domain", kind: .text, placeholder: "optional; - to clear",
+                  help: "Each broker then gets its own address at your domain, e.g. you+broker@yourdomain."),
+            Field(id: "country", label: "Country or territory", kind: .text),
+            Field(id: "city", label: "Town, city or locality", kind: .text),
+            Field(id: "region", label: "State, province or region", kind: .text),
+            Field(id: "place", label: "Location for your request", kind: .text,
+                  placeholder: "california, oregon, eu, uk … blank keeps the current",
+                  help: "One of the tool's place keys, or blank to keep what is saved. Run setup at a terminal to see the whole numbered list."),
+        ],
+        build: { v, _ in
+            var answers = [v.v("name"), v.v("email"), v.v("email2")]
+            if !v.v("email2").isEmpty { answers.append(v.v("reply_only")) }  // the tool only asks this with a second address
+            answers += [v.v("alias_domain"), v.v("country"), v.v("city"), v.v("region"), v.v("place")]
+            return Run(argv: ["setup"], stdin: Run.lines(answers))
+        },
+        check: { v in
+            if v.v("name").isEmpty { return "The tool needs a name for the letters." }
+            if !Plausible.email(v.v("email")) { return "That does not look like an email address." }
+            return nil
+        })
+
+    static let mailbox = Screen(
+        id: "setup-mail", title: "Mailbox",
+        blurb: "Configure the mailbox letters leave from and replies are read from. For iCloud: create an app-specific "
+            + "password at appleid.apple.com (Sign-In and Security), then enter smtp.mail.me.com:587 and imap.mail.me.com:993 "
+            + "with that password. With Remember, it is saved in your Keychain — which is what scheduled runs use.",
+        fields: [
+            Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]), def: "smtp"),
+            Field(id: "smtp_server", label: "SMTP server (host:port)", kind: .text, placeholder: "smtp.mail.me.com:587",
+                  help: "Blank accepts the tool's default for your email's provider."),
+            Field(id: "smtp_security", label: "SMTP security", kind: .choice(["", "starttls", "ssl"]), def: "starttls"),
+            Field(id: "smtp_user", label: "SMTP username", kind: .text, help: "Blank is your email address."),
+            Field(id: "imap_server", label: "IMAP server (host:port)", kind: .text, placeholder: "imap.mail.me.com:993"),
+            Field(id: "imap_security", label: "IMAP security", kind: .choice(["", "starttls", "ssl"]), def: "ssl"),
+            Field(id: "imap_user", label: "IMAP username", kind: .text),
+            Field(id: "ca", label: "Trusted TLS certificate file (PEM)", kind: .text, help: "Blank is system trust."),
+            Field(id: "oauth_id", label: "OAuth application client ID", kind: .text,
+                  help: "For graph/gmail: from your own app registration. Sign-in then finishes in a browser window."),
+            Field(id: "tenant", label: "Microsoft tenant ID or domain", kind: .text, help: "For graph only.", def: "common"),
+            Field(id: "remember", label: "Remember (save passwords in the Keychain)", kind: .toggle),
+            Field(id: "smtp_password", label: "SMTP app password", kind: .secret),
+            Field(id: "imap_password", label: "IMAP password", kind: .secret, help: "Blank uses the SMTP password."),
+        ],
+        build: { v, _ in
+            let provider = v.v("provider")
+            guard provider != "clear" else { return Run(argv: ["setup", "--mail", "clear"]) }
+            var answers: [String]
+            if provider == "graph" || provider == "gmail" {
+                answers = [v.v("oauth_id")]
+                if provider == "graph" { answers.append(v.v("tenant")) }
+            } else {
+                answers = [v.v("smtp_server"), v.v("smtp_security"), v.v("smtp_user"),
+                           v.v("imap_server"), v.v("imap_security"), v.v("imap_user"), v.v("ca")]
+                if v.on("remember") { answers += [v.v("smtp_password"), v.v("imap_password")] }
+            }
+            var argv = ["setup", "--mail", provider]
+            if v.on("remember") { argv.append("--remember") }
+            return Run(argv: argv, stdin: Run.lines(answers))
+        },
+        check: { v in
+            if v.v("provider") == "clear" { return nil }
+            if (v.v("provider") == "graph" || v.v("provider") == "gmail") && v.v("oauth_id").isEmpty {
+                return "The OAuth providers need your application's client ID."
+            }
+            if v.v("provider") == "smtp" && v.on("remember") && v.v("smtp_password").isEmpty {
+                return "With Remember, the tool needs the SMTP password."
+            }
+            return nil
+        })
+
+    static let simplelogin = Screen(
+        id: "setup-simplelogin", title: "SimpleLogin aliases",
+        blurb: "Send through a SimpleLogin alias per broker (paid service), a specific alias ID, or switch it off.",
+        fields: [
+            Field(id: "mode", label: "Mode", kind: .choice(["auto", "off", "ID"]), def: "auto"),
+            Field(id: "alias_id", label: "Alias ID", kind: .text, help: "Only for mode ID."),
+        ],
+        build: { v, _ in
+            let mode = v.v("mode")
+            return Run(argv: ["setup", "--simplelogin", mode == "ID" ? v.v("alias_id") : mode])
+        },
+        check: { v in v.v("mode") == "ID" && v.v("alias_id").isEmpty ? "Give the alias ID." : nil })
+
+    static let language = Screen(
+        id: "setup-language", title: "Letter language",
+        blurb: "Write first letters to German-speaking brokers (EU and Austria) in German, or everything in English again.",
+        fields: [Field(id: "language", label: "Language", kind: .choice(["en", "de"]), def: "en")],
+        build: { v, _ in Run(argv: ["setup", "--language", v.v("language")]) })
+
+    static let tagging = Screen(
+        id: "tagging", title: "+ tagging",
+        blurb: "Every letter leaves from your address tagged with the broker's name (you+broker@yourdomain), so an address "
+            + "a broker leaks or sells names that broker. The letter still lists your plain address for them to search with. "
+            + "Leave blank to see which it is.",
+        fields: [Field(id: "switch", label: "Tagging", kind: .choice(["", "on", "off"]))],
+        build: { v, _ in
+            let sw = v.v("switch")
+            return Run(argv: sw.isEmpty ? ["tagging"] : ["tagging", sw])
+        })
+
+    static let business = Screen(
+        id: "business", title: "Work contacts",
+        blurb: "Companies that sell work contacts: off unless you turn it on. Blank shows the current setting.",
+        fields: [Field(id: "switch", label: "Write to work-contact sellers", kind: .choice(["", "on", "off"]))],
+        build: { v, _ in
+            let sw = v.v("switch")
+            return Run(argv: sw.isEmpty ? ["business"] : ["business", sw])
+        })
+
+    static let registered = Screen(
+        id: "registered", title: "Registry brokers only",
+        blurb: "Write only to brokers on a government registry: off unless you turn it on. Blank shows the current setting.",
+        fields: [Field(id: "switch", label: "Registered brokers only", kind: .choice(["", "on", "off"]))],
+        build: { v, _ in
+            let sw = v.v("switch")
+            return Run(argv: sw.isEmpty ? ["registered"] : ["registered", sw])
+        })
+
+    static let leakCheck = Screen(
+        id: "password", title: "Leak check",
+        blurb: "Is a password of yours in a known leak? Only 5 characters of its fingerprint leave your computer. "
+            + "Blank skips the check.",
+        fields: [Field(id: "password", label: "Password to check", kind: .secret)],
+        build: { v, _ in Run(argv: ["password"], stdin: Run.lines([v.v("password")])) })
+
+    static let update = Screen(
+        id: "update", title: "Update check",
+        blurb: "Which version this is, and how to get a newer one. It changes nothing itself.",
+        fields: [],
+        build: { _, _ in Run(argv: ["update"]) })
+}

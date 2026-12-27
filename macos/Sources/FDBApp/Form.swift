@@ -1,0 +1,153 @@
+// One screen per command, drawn from a few field kinds. Each screen is curated by hand from the CLI's own
+// command table and its prompt order: the fields, their defaults and the piped answers are chosen so the tool
+// sees exactly what a person would type at a terminal. The tool reads piped input with plain input(), so an
+// answer on a line is an answer — including for password prompts, which the app never echoes to the Log.
+
+import SwiftUI
+
+struct Field: Identifiable {
+    enum Kind: Equatable { case text, secret, area, number, toggle, choice([String]) }
+    let id: String
+    let label: String
+    let kind: Kind
+    var placeholder = ""
+    var help = ""
+    var def = ""
+    var defOn = false
+}
+
+struct Values {
+    var text: [String: String] = [:]
+    var toggles: [String: Bool] = [:]
+    func v(_ key: String) -> String { (text[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    func on(_ key: String) -> Bool { toggles[key] ?? false }
+}
+
+struct Run {
+    let argv: [String]
+    var stdin: String? = nil
+
+    /// The answers to a command's prompts, one per line. An empty answer is a line of its own: it accepts the
+    /// tool's default, which is how "leave this as it is" is said at a terminal.
+    static func lines(_ answers: [String]) -> String? {
+        answers.isEmpty ? nil : answers.map { $0 + "\n" }.joined()
+    }
+}
+
+/// What the app knows from state.json that changes which prompts a command will ask.
+struct Facts {
+    var hasProfile = false
+    var warningNeeded = false
+}
+
+struct Screen: Identifiable {
+    let id: String
+    let title: String
+    let blurb: String
+    let fields: [Field]
+    let build: (Values, Facts) -> Run
+    /// Says why not to run, when the answer would only be rejected by the tool after some typing.
+    var check: (Values) -> String? = { _ in nil }
+    /// The command answers with --json; let its result post a notification.
+    var notifies = false
+}
+
+struct ScreenGroup: Identifiable {
+    let id: String
+    let name: String
+    let systemImage: String
+    let screens: [Screen]
+}
+
+enum Plausible {
+    static func email(_ value: String) -> Bool {
+        value.contains("@") && value.contains(".") && !value.hasPrefix("@") && !value.hasSuffix("@")
+    }
+}
+
+struct ScreenView: View {
+    @ObservedObject var tool: Tool
+    @ObservedObject var records: Records
+    let screen: Screen
+    @State private var text: [String: String] = [:]
+    @State private var toggles: [String: Bool] = [:]
+    @State private var lastRun = ""
+    @State private var refusal = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Text(screen.blurb).font(.callout).foregroundStyle(.secondary)
+            }
+            Section {
+                ForEach(screen.fields) { field in control(field) }
+            }
+            Section {
+                if !refusal.isEmpty { Label(refusal, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                HStack {
+                    Button("Run") { run() }
+                        .disabled(tool.busy)
+                        .keyboardShortcut(.defaultAction)
+                    if tool.busy { ProgressView().controlSize(.small) }
+                    Spacer()
+                }
+                if !lastRun.isEmpty { Text(lastRun).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear(perform: seed)
+    }
+
+    private func seed() {
+        if text.isEmpty {
+            for field in screen.fields where field.kind != .toggle { text[field.id] = field.def }
+            for field in screen.fields where field.kind == .toggle { toggles[field.id] = field.defOn }
+        }
+    }
+
+    private func binding(_ field: Field) -> Binding<String> {
+        Binding(get: { text[field.id] ?? field.def }, set: { text[field.id] = $0 })
+    }
+
+    @ViewBuilder
+    private func control(_ field: Field) -> some View {
+        switch field.kind {
+        case .text:
+            TextField(field.label, text: binding(field), prompt: Text(field.placeholder)).accessibilityLabel(field.label)
+        case .secret:
+            SecureField(field.label, text: binding(field), prompt: Text(field.placeholder)).accessibilityLabel(field.label)
+        case .area:
+            VStack(alignment: .leading, spacing: 4) {
+                Text(field.label).font(.callout)
+                TextEditor(text: binding(field)).font(.system(.body, design: .monospaced)).frame(height: 120)
+            }
+        case .number:
+            TextField(field.label, text: binding(field), prompt: Text(field.placeholder))
+        case .toggle:
+            Toggle(field.label, isOn: Binding(get: { toggles[field.id] ?? field.defOn }, set: { toggles[field.id] = $0 }))
+        case .choice(let options):
+            Picker(field.label, selection: binding(field)) {
+                ForEach(options, id: \.self) { option in
+                    Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+                }
+            }
+        }
+        if !field.help.isEmpty {
+            Text(field.help).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func run() {
+        let values = Values(text: text, toggles: toggles)
+        refusal = screen.check(values) ?? ""
+        if !refusal.isEmpty { return }
+        let built = screen.build(values, records.facts)
+        lastRun = "Running: " + built.argv.joined(separator: " ")
+        Task {
+            let result = await tool.run(built.argv, stdin: built.stdin)
+            lastRun = result.ok ? "Done — its words are in the Log." : "It stopped (exit \(result.status)) — its words are in the Log."
+            if screen.notifies { Notify.fromRoutines(result, tool: tool) }
+            records.refresh()
+        }
+    }
+}

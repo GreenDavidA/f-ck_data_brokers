@@ -18,6 +18,7 @@ struct FDBState: Decodable {
         let state: String?
         let sent_at: Double?
         let due_at: Double?
+        let regional_batch: Bool?
     }
 
     struct Broker: Decodable {
@@ -37,6 +38,7 @@ struct FDBState: Decodable {
     let to_read: [String]?
     let business: Bool?
     let registered: Bool?
+    let letters_warning_accepted: Bool?
 }
 
 struct Summary {
@@ -54,6 +56,10 @@ struct Summary {
     var mailWaiting = 0   // answers, reminders and notices queued
     var unreadNotices = 0 // kept for you when a scheduled run stopped partway
     var brokers = 0
+    var hasProfile = false
+    // The same test the tool makes before it asks the letters warning: nobody has answered it, and no letter
+    // outside a one-time regional batch has gone out yet.
+    var warningNeeded = false
 }
 
 enum RecordsLoad {
@@ -66,6 +72,14 @@ enum RecordsLoad {
 final class Records: ObservableObject {
     @Published private(set) var load: RecordsLoad = .notSetYet
     @Published private(set) var lastRead = Date.distantPast
+
+    /// What the app knows from the records that changes which prompts a command will ask.
+    var facts: Facts {
+        if case .loaded(let summary) = load {
+            return Facts(hasProfile: summary.hasProfile, warningNeeded: summary.warningNeeded)
+        }
+        return Facts()
+    }
 
     let config: Config
     private var timer: Timer?
@@ -104,6 +118,12 @@ final class Records: ObservableObject {
         summary.brokers = state.brokers?.count ?? 0
         summary.mailWaiting = state.mail?.count ?? 0
         summary.unreadNotices = state.to_read?.count ?? 0
+        summary.hasProfile = !(state.profile?.name ?? "").isEmpty
+        var sentBefore = false
+        for request in (state.requests ?? [:]).values {
+            if request.sent_at != nil && request.regional_batch != true { sentBefore = true }
+        }
+        summary.warningNeeded = !(state.letters_warning_accepted ?? false) && !sentBefore
         let now = Date().timeIntervalSince1970
         for request in (state.requests ?? [:]).values {
             summary.total += 1

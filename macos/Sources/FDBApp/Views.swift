@@ -1,12 +1,20 @@
-// The window: a dashboard over the tool's own records, buttons that run the tool's own commands, and the words
+// The window: a sidebar over every command the tool has, a dashboard over its records, and the words
 // of the last runs. Nothing here invents a workflow — every action is a command a person could type.
 
 import SwiftUI
+
+// Every screen in the app, in the order the sidebar shows them. mcp (a server for your AI) and
+// update-list (for the list's maintainer) have no screens: they are not things a person runs daily.
+enum Catalog {
+    static let groups: [ScreenGroup] = [YouScreens.group, BrokerScreens.group, LetterScreens.group, ReplyScreens.group, SeeScreens.group]
+    static var screens: [Screen] { groups.flatMap(\.screens) }
+}
 
 struct ContentView: View {
     @StateObject private var tool: Tool
     @StateObject private var records: Records
     @StateObject private var config: Config
+    @State private var selection = "dashboard"
 
     init(config: Config) {
         _config = StateObject(wrappedValue: config)
@@ -15,19 +23,51 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView {
-            DashboardView(records: records, config: config)
-                .tabItem { Label("Dashboard", systemImage: "chart.bar") }
-            ActionsView(tool: tool, records: records)
-                .tabItem { Label("Actions", systemImage: "paperplane") }
-            ScheduleView(tool: tool)
-                .tabItem { Label("Schedule", systemImage: "calendar") }
-            LogView(tool: tool)
-                .tabItem { Label("Log", systemImage: "text.alignleft") }
+        NavigationSplitView {
+            List(selection: $selection) {
+                Section("Overview") {
+                    Label("Dashboard", systemImage: "chart.bar").tag("dashboard")
+                }
+                ForEach(Catalog.groups) { group in
+                    Section(group.name) {
+                        ForEach(group.screens) { screen in
+                            Label(screen.title, systemImage: group.systemImage).tag(screen.id)
+                        }
+                    }
+                }
+                Section("Routines") {
+                    Label("Schedule", systemImage: "calendar").tag("schedule")
+                }
+                Section("History") {
+                    Label("Log", systemImage: "text.alignleft").tag("log")
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+        } detail: {
+            detail
         }
-        .padding()
-        .frame(minWidth: 640, minHeight: 480)
+        .frame(minWidth: 860, minHeight: 560)
         .task { Notify.askPermission() }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch selection {
+        case "dashboard":
+            DashboardView(records: records, config: config)
+        case "log":
+            LogView(tool: tool)
+        case "schedule":
+            ScheduleView(tool: tool)
+        case "":
+            Text("Pick something from the list.").foregroundStyle(.secondary).padding()
+        default:
+            if let screen = Catalog.screens.first(where: { $0.id == selection }) {
+                ScreenView(tool: tool, records: records, screen: screen).id(screen.id)
+            } else {
+                Text("Pick something from the list.").foregroundStyle(.secondary).padding()
+            }
+        }
     }
 }
 
@@ -86,6 +126,7 @@ struct DashboardView: View {
                 }
             }
         }
+        .padding()
     }
 
     private func card(_ title: String, _ value: String, _ tint: Color? = nil) -> some View {
@@ -96,99 +137,6 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
-struct ActionsView: View {
-    @ObservedObject var tool: Tool
-    @ObservedObject var records: Records
-    @State private var limit = 20
-    @State private var acceptWarning = false
-    @State private var autoSend = true
-    @State private var autoInbox = true
-    @State private var lastRun = ""
-
-    var body: some View {
-        Form {
-            Section("Write letters") {
-                Stepper("Limit: \(limit)", value: $limit, in: 0...100)
-                Toggle("I understand some companies may not hold me yet, and the letter gives them my name and email", isOn: $acceptWarning)
-                Button("Write letters") {
-                    Task { await writeLetters() }
-                }
-                .disabled(tool.busy)
-            }
-            Section("Send what is waiting") {
-                Button("Send (limit \(limit))") {
-                    Task { await send() }
-                }
-                .disabled(tool.busy)
-                Text("Uses the mailbox and Keychain password from \"setup --mail\". A first-time warning can only be answered at a terminal.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Read replies") {
-                Button("Check inbox") {
-                    Task { await checkInbox() }
-                }
-                .disabled(tool.busy)
-            }
-            Section("The whole routine") {
-                Toggle("Also send", isOn: $autoSend)
-                Toggle("Also read the inbox", isOn: $autoInbox)
-                Button("Run auto now") {
-                    Task { await runAuto() }
-                }
-                .disabled(tool.busy)
-                Text("The same routine the schedule runs. Its words go to the Log tab.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if !lastRun.isEmpty {
-                Section("Last run") { Text(lastRun) }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private func writeLetters() async {
-        let arguments = ["letters", "--limit", String(limit)]
-        // The warning is the person's to answer; the checkbox is their yes, typed for them, nothing more.
-        let stdin = acceptWarning ? "y\n" : nil
-        let result = await tool.run(arguments, stdin: stdin)
-        lastRun = summary(result)
-        records.refresh()
-    }
-
-    private func send() async {
-        let result = await tool.run(["send", "--limit", String(limit), "--json"])
-        lastRun = summary(result)
-        Notify.fromRoutines(result, tool: tool)
-        records.refresh()
-    }
-
-    private func checkInbox() async {
-        let result = await tool.run(["inbox", "--json"])
-        lastRun = summary(result)
-        Notify.fromRoutines(result, tool: tool)
-        records.refresh()
-    }
-
-    private func runAuto() async {
-        var arguments = ["auto", "--limit", String(limit), "--json"]
-        if autoSend { arguments.append("--send") }
-        if autoInbox { arguments.append("--inbox") }
-        let result = await tool.run(arguments)
-        lastRun = summary(result)
-        Notify.fromRoutines(result, tool: tool)
-        records.refresh()
-    }
-
-    private func summary(_ result: ToolResult) -> String {
-        if let json = result.json {
-            if let sent = json["sent"] as? [String] { return "Sent: \(sent.count). Refused: \((json["refused"] as? [[String: Any]])?.count ?? 0)." }
-            if let replies = json["replies"] as? [[String: Any]] { return "Replies read: \(replies.count)." }
-            if let written = json["letters_written"] as? Int { return "Letters written: \(written). Waiting to send: \(json["waiting_to_send"] as? Int ?? 0)." }
-        }
-        return result.ok ? "Done — see the Log tab." : "It stopped — see the Log tab for its words."
     }
 }
 
@@ -222,6 +170,7 @@ struct ScheduleView: View {
             }
         }
         .formStyle(.grouped)
+        .padding()
     }
 
     private func install() async {
@@ -229,8 +178,7 @@ struct ScheduleView: View {
         if every > 0 { arguments += ["--every", String(every)] } else { arguments += ["--at", at] }
         if sendMail { arguments.append("--send") }
         if readInbox { arguments.append("--inbox") }
-        let result = await tool.run(arguments)
-        lastStatus = text(result)
+        lastStatus = text(await tool.run(arguments))
     }
 
     private func status() async {
@@ -267,6 +215,7 @@ struct LogView: View {
                 if let last = tool.logLines.indices.last { proxy.scrollTo(last, anchor: UnitPoint.bottom) }
             }
         }
+        .padding()
     }
 }
 
