@@ -178,6 +178,10 @@ MORE = [(('california',), DROP_TIP),  # more than brokers: each step is free, an
         (('austria',), 'The free WKO Robinsonliste covers personally addressed advertising mail from address publishers and direct marketing companies based in Austria. '
                        'WKO shares the contact details you register with those firms so they can suppress your address. '
                        'It does not cover unaddressed leaflets, email or companies based abroad. Register yourself at https://www.wko.at/robinsonliste'),
+        (('netherlands',), 'The free Postfilter register covers unsolicited addressed advertising mail. '
+                           'Postfilter shares the address you register, and your name if you add it, with participating companies and organisations so they can remove you from their mailing files. '
+                           'It does not cover unaddressed leaflets. A company you are a customer of can still send advertising until you object to that company directly. '
+                           'A registration without an account lasts 2 years, and one with an account 6 years. Register yourself at https://postfilter.nl/over-postfilter'),
         (('spain',), 'To limit unwanted advertising, you can sign up for free with Lista Robinson or Lista Stop Publicidad. Registration takes effect from the second month. Under Article 23(4) of the LOPDGDD, direct marketers must check the relevant lists unless you consented to receive their messages. The AEPD links to both lists at https://www.aepd.es/areas-de-actuacion/publicidad-no-deseada')]
 
 
