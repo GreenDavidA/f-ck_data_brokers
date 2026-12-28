@@ -109,14 +109,14 @@ No App Store — the $99 developer account is not part of this. Instead:
 | Native scheduling | Done — `schedule` installs a LaunchAgent behind `auto` |
 | Notifications | Schedule-run notifications done; event subscriptions parked until the contract layer lands |
 | Visibility | Dashboard shows counts and state; deeper views parked until the contract layer lands |
-| Interface seam | `Screen.build → Run → Tool` + `Records` decoder; views mostly render-only. The contract spec below is the proposed formalization |
+| Interface seam | `contract/commands.json` — generated from the CLI's own source, policed at both ends by the test suites; screens stay hand-designed against it. `Screen.build → Run → Tool` unchanged |
 | Packaging Action | Standard steps; runs on every push to `personal`; first run on the fork in flight |
 | Mailbox setup | Pending on the owner: app-specific password → `setup --mail smtp --remember` → `schedule install` |
 
 ## Open questions
 
 1. ~~`mcp` and `update-list`~~ — resolved 2026-12-27: named exceptions above.
-2. **The contract layer (the current fundamental work).** A machine-readable
+2. **The contract layer** — resolved 2026-12-28: built and wired. A machine-readable
    specification of each command's control path — inputs (flags, positionals,
    choices, defaults), prompts (order, wording, secret-or-not, skip rules) and
    outputs (structured where the CLI offers `--json`, otherwise how the app
@@ -126,11 +126,15 @@ No App Store — the $99 developer account is not part of this. Instead:
    on purpose. Drift is then computed on both ends: CLI ↔ spec (checked from
    the tool's own `COMMANDS` table and prompt anchors) and spec ↔ app screens
    (coverage: every input mapped or defaulted, every prompt answered or
-   skipped, every output presented or named). Agreed 2026-12-27: a JSON
-   intermediary. Still to talk through: code generation versus runtime
-   decoding — the owner's concern is coupling, what depends on what, and what
-   breaks when the contract changes. Also pending: spec home; output
-   presentation policy. Proposed home for the design: `docs/app-contract.md`.
+   skipped, every output presented or named). Built 2026-12-28:
+   `contract/extract.py` generates `contract/commands.json` from the CLI's own source
+   (35 commands, 72 inputs, 21 prompt sites, 42 prompts); `docs/app-contract.md`
+   records the shape and the control-to-UI mapping. Neither side reads the JSON at
+   runtime: `tests/test_contract.py` polices the CLI-to-contract end and
+   `ContractTests.swift` the contract-to-screens end. Code generation was considered
+   and rejected on feasibility (a generator is a third artifact to keep honest; SPM
+   cannot cleanly run a Python step inside `swift build`; the contract's consumers are
+   the test suites). Spec home, as proposed: `docs/app-contract.md`.
 3. ~~Mirror visibility~~ — resolved 2026-12-27: a real **public fork**,
    GreenDavidA/f-ck_data_brokers, name kept; the owner accepts that the
    branch's history is public. The old private copy was renamed

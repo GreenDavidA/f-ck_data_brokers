@@ -1,0 +1,1345 @@
+{
+ "contract_version": 1,
+ "control_vocabulary": [
+  "text",
+  "number",
+  "choice",
+  "toggle",
+  "secret",
+  "confirm",
+  "menu"
+ ],
+ "commands": [
+  {
+   "name": "optout",
+   "help": "print a blank opt-out to copy and edit, without a profile or any sending",
+   "handler": "optouts.template",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "region",
+     "control": "choice",
+     "positional": true,
+     "dest": "region",
+     "choices": [
+      "cn",
+      "hk",
+      "mo",
+      "tw",
+      "general"
+     ],
+     "help": "mainland China, Hong Kong, Macao, Taiwan, or general if unsure which law applies"
+    },
+    {
+     "arg": "--lang",
+     "control": "choice",
+     "dest": "lang",
+     "choices": [
+      "zh-Hans",
+      "zh-Hant",
+      "en",
+      "pt"
+     ],
+     "help": "defaults to Simplified Chinese for cn, Traditional Chinese for hk/mo/tw, English for general. Portuguese for mo/general"
+    },
+    {
+     "arg": "--kind",
+     "control": "choice",
+     "dest": "kind",
+     "choices": [
+      "marketing",
+      "removal",
+      "profile",
+      "followup",
+      "verify",
+      "listing",
+      "device"
+     ],
+     "default": "marketing",
+     "help": "marketing by default. Use removal for deletion or profile for a work contact listing. Listing and device are for cn only"
+    }
+   ]
+  },
+  {
+   "name": "setup",
+   "help": "tell it who you are or configure mail",
+   "handler": "commands.do_setup",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "--mail",
+     "control": "choice",
+     "dest": "mail",
+     "choices": [
+      "smtp",
+      "bridge",
+      "graph",
+      "gmail",
+      "clear"
+     ],
+     "help": "configure SMTP and IMAP, Proton Mail Bridge or OAuth, or clear saved settings"
+    },
+    {
+     "arg": "--simplelogin",
+     "control": "text",
+     "dest": "simplelogin",
+     "metavar": "auto|ID|off",
+     "help": "send through a new SimpleLogin alias per broker, a specific alias ID, or switch off"
+    },
+    {
+     "arg": "--language",
+     "control": "choice",
+     "dest": "language",
+     "choices": [
+      "en",
+      "de"
+     ],
+     "help": "write first letters to German-speaking brokers in German (EEA and Austria), or everything in English again"
+    },
+    {
+     "arg": "--remember",
+     "control": "toggle",
+     "dest": "remember",
+     "help": "save mail credentials in the system password manager"
+    }
+   ],
+   "interview_fields": [
+    "name",
+    "email",
+    "email2",
+    "reply_only",
+    "alias_domain",
+    "country",
+    "city",
+    "region",
+    "place"
+   ]
+  },
+  {
+   "name": "brokers",
+   "help": "download the public list of data brokers",
+   "handler": "commands.do_import",
+   "json_output": false,
+   "inputs": []
+  },
+  {
+   "name": "add",
+   "help": "add one broker by hand",
+   "handler": null,
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "name",
+     "control": "text",
+     "positional": true,
+     "dest": "name"
+    },
+    {
+     "arg": "email",
+     "control": "text",
+     "positional": true,
+     "dest": "email"
+    },
+    {
+     "arg": "website",
+     "control": "text",
+     "positional": true,
+     "dest": "website",
+     "default": "",
+     "nargs": "?"
+    }
+   ]
+  },
+  {
+   "name": "letters",
+   "help": "write deletion letters as drafts",
+   "handler": "commands.do_letters",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "--limit",
+     "control": "number",
+     "dest": "limit",
+     "default": 20
+    },
+    {
+     "arg": "--type",
+     "control": "text",
+     "dest": "kind",
+     "default": "",
+     "metavar": "TYPE",
+     "help": "only one type of company, for example people-search; run \"types\" to see them"
+    },
+    {
+     "arg": "--match",
+     "control": "text",
+     "dest": "match",
+     "default": "",
+     "help": "only brokers whose name contains this text"
+    },
+    {
+     "arg": "--registered",
+     "control": "toggle",
+     "dest": "registered",
+     "help": "only brokers on a government registry, for this run"
+    },
+    {
+     "arg": "--my-number",
+     "control": "toggle",
+     "dest": "my_number",
+     "help": "prompt for your own phone number for HKJunkCall or Whoscall only"
+    },
+    {
+     "arg": "--everything",
+     "control": "toggle",
+     "dest": "everything",
+     "help": "for a platform you name with --match: ask for all of it, your account included"
+    }
+   ]
+  },
+  {
+   "name": "apps",
+   "help": "social media, shops and big tech (app-*): view their pages, or turn app-* emails off/on",
+   "handler": "commands.do_apps",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "text",
+     "control": "text",
+     "positional": true,
+     "dest": "text",
+     "default": "",
+     "nargs": "?",
+     "help": "part of a platform name, or \"off\" / \"on\" to toggle avoiding new app-* letters and forms"
+    },
+    {
+     "arg": "--off",
+     "control": "toggle",
+     "dest": "off",
+     "help": "avoid all app-* platforms: never draft new letters or forms for any app-* entry"
+    },
+    {
+     "arg": "--on",
+     "control": "toggle",
+     "dest": "on",
+     "help": "allow app-* platforms when named with --match"
+    }
+   ]
+  },
+  {
+   "name": "schedule",
+   "help": "put \"auto\" on the Mac's own schedule (launchd): install it, see it, run it now, or take it down",
+   "handler": "commands.do_schedule",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "action",
+     "control": "choice",
+     "positional": true,
+     "dest": "action",
+     "choices": [
+      "install",
+      "status",
+      "run",
+      "remove"
+     ],
+     "default": "status",
+     "nargs": "?"
+    },
+    {
+     "arg": "--at",
+     "control": "text",
+     "dest": "at",
+     "default": "09:00",
+     "help": "time of day for the daily run, HH:MM in 24-hour time (default 09:00)"
+    },
+    {
+     "arg": "--every",
+     "control": "number",
+     "dest": "every",
+     "default": 0,
+     "help": "run every N hours instead of daily"
+    },
+    {
+     "arg": "--send",
+     "control": "toggle",
+     "dest": "send",
+     "help": "each run also sends the letters waiting"
+    },
+    {
+     "arg": "--inbox",
+     "control": "toggle",
+     "dest": "inbox",
+     "help": "each run also reads replies from your mailbox"
+    },
+    {
+     "arg": "--limit",
+     "control": "number",
+     "dest": "limit",
+     "default": 20,
+     "help": "how many new letters each run (default 20)"
+    }
+   ]
+  },
+  {
+   "name": "telecom",
+   "help": "your phone company in the US or Canada: stop it selling, sharing and marketing with your data",
+   "handler": "commands.do_telecom",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "text",
+     "control": "text",
+     "positional": true,
+     "dest": "text",
+     "default": "",
+     "nargs": "?",
+     "help": "your carrier or brand, such as Bell or Visible; leave out to see them all"
+    },
+    {
+     "arg": "--phone",
+     "control": "text",
+     "dest": "phone",
+     "default": null,
+     "help": "the phone number you have with it"
+    },
+    {
+     "arg": "--drop",
+     "control": "toggle",
+     "dest": "drop",
+     "help": "it is not yours: write nothing new to it"
+    }
+   ]
+  },
+  {
+   "name": "optout-all",
+   "help": "review brokers with documented coverage where you live and send or save together",
+   "handler": "commands.do_optout_all",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "--preview",
+     "control": "toggle",
+     "dest": "preview",
+     "help": "show destinations and remaining steps without saving or sending"
+    },
+    {
+     "arg": "--everyone",
+     "control": "toggle",
+     "dest": "everyone",
+     "help": "also include sellers of work contacts, for this batch only"
+    }
+   ]
+  },
+  {
+   "name": "control",
+   "help": "open a reviewed browser control or call instructions for your location",
+   "handler": "commands.do_control",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "name",
+     "control": "text",
+     "positional": true,
+     "dest": "name"
+    }
+   ]
+  },
+  {
+   "name": "find",
+   "help": "look through the broker list by name, by type or by how a company takes an opt-out",
+   "handler": "commands.do_find",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "text",
+     "control": "text",
+     "positional": true,
+     "dest": "text",
+     "default": "",
+     "nargs": "?"
+    },
+    {
+     "arg": "--registered",
+     "control": "toggle",
+     "dest": "registered",
+     "help": "only brokers on a government registry, for this run"
+    },
+    {
+     "arg": "--type",
+     "control": "text",
+     "dest": "kind",
+     "default": "",
+     "metavar": "TYPE",
+     "help": "only one type of company, for example people-search; run \"types\" to see them"
+    },
+    {
+     "arg": "--optout",
+     "control": "choice",
+     "dest": "way",
+     "choices": [
+      "email",
+      "form",
+      "listing",
+      "device"
+     ],
+     "default": "",
+     "help": "only companies that take an opt-out this way"
+    }
+   ]
+  },
+  {
+   "name": "types",
+   "help": "the types of company on your list, and the ways they take an opt-out",
+   "handler": "commands.do_types",
+   "json_output": false,
+   "inputs": []
+  },
+  {
+   "name": "list",
+   "help": "every request on one line, with the broker's own number for it",
+   "handler": "commands.do_list",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "text",
+     "control": "text",
+     "positional": true,
+     "dest": "text",
+     "default": "",
+     "nargs": "?",
+     "help": "only companies whose name contains this text"
+    },
+    {
+     "arg": "--page",
+     "control": "number",
+     "dest": "page",
+     "default": 1
+    },
+    {
+     "arg": "--hide",
+     "control": "toggle",
+     "dest": "hide",
+     "help": "leave out the companies and their numbers, to share the list"
+    },
+    {
+     "arg": "--html",
+     "control": "toggle",
+     "dest": "html",
+     "help": "write every request to status.html in the outbox, to read in a browser"
+    },
+    {
+     "arg": "--theirs",
+     "control": "text",
+     "dest": "theirs",
+     "nargs": "2",
+     "metavar": [
+      "REF",
+      "NUMBER"
+     ],
+     "help": "note the broker's own number for a request by hand"
+    }
+   ]
+  },
+  {
+   "name": "skip",
+   "help": "never write to brokers whose name contains this text; with a req-... reference, leave out the broker of an unsent first letter, or set aside what waits to go for that request (REF:LABEL for one of several)",
+   "handler": "commands.do_skip",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "text",
+     "control": "text",
+     "positional": true,
+     "dest": "text"
+    },
+    {
+     "arg": "--undo",
+     "control": "toggle",
+     "dest": "undo",
+     "help": "stop skipping them"
+    }
+   ]
+  },
+  {
+   "name": "fix",
+   "help": "correct a broker's privacy email address or request page when the list has it wrong; reading the list again never undoes it",
+   "handler": "commands.do_fix",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "text",
+     "control": "text",
+     "positional": true,
+     "dest": "text",
+     "help": "words from the broker's name that match only that broker"
+    },
+    {
+     "arg": "--email",
+     "control": "text",
+     "dest": "email",
+     "default": null,
+     "help": "the address it takes privacy requests at"
+    },
+    {
+     "arg": "--page",
+     "control": "text",
+     "dest": "page",
+     "default": null,
+     "help": "the page where it takes privacy requests"
+    },
+    {
+     "arg": "--undo",
+     "control": "toggle",
+     "dest": "undo",
+     "help": "drop your correction; the list's own value comes back the next time the list is read"
+    }
+   ]
+  },
+  {
+   "name": "business",
+   "help": "companies that sell work contacts: off unless you turn it on",
+   "handler": "commands.do_business",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "switch",
+     "control": "choice",
+     "positional": true,
+     "dest": "switch",
+     "choices": [
+      "",
+      "on",
+      "off"
+     ],
+     "default": "",
+     "nargs": "?"
+    }
+   ]
+  },
+  {
+   "name": "registered",
+   "help": "write only to brokers on a government registry: off unless you turn it on; for one run, add --registered to find, letters or forms",
+   "handler": "commands.do_registered",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "switch",
+     "control": "choice",
+     "positional": true,
+     "dest": "switch",
+     "choices": [
+      "",
+      "on",
+      "off"
+     ],
+     "default": "",
+     "nargs": "?",
+     "help": "on: registered brokers only, from now on. off: all of them. Leave it out to see which it is"
+    }
+   ]
+  },
+  {
+   "name": "noid",
+   "help": "a form demanded your ID: carry the request on without it",
+   "handler": "commands.do_noid",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "ref",
+     "control": "text",
+     "positional": true,
+     "dest": "ref"
+    }
+   ]
+  },
+  {
+   "name": "formproblem",
+   "help": "draft a follow-up for a broken form or verification link, decline extra details, or resume a form on hold",
+   "handler": "commands.do_form_problem",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "ref",
+     "control": "text",
+     "positional": true,
+     "dest": "ref"
+    },
+    {
+     "arg": "reason",
+     "control": "choice",
+     "positional": true,
+     "dest": "reason",
+     "choices": [
+      "broken",
+      "details",
+      "retry"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "checkform",
+   "help": "read the fields a page marks as required, without testing submission",
+   "handler": "commands.do_checkform",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "ref",
+     "control": "text",
+     "positional": true,
+     "dest": "ref"
+    },
+    {
+     "arg": "url",
+     "control": "text",
+     "positional": true,
+     "dest": "url",
+     "default": "",
+     "nargs": "?",
+     "help": "another page of their form, if the one on record is wrong"
+    }
+   ]
+  },
+  {
+   "name": "send",
+   "help": "send the drafts from your own mailbox",
+   "handler": "commands.do_send",
+   "json_output": true,
+   "inputs": [
+    {
+     "arg": "--limit",
+     "control": "number",
+     "dest": "limit",
+     "default": 20
+    },
+    {
+     "arg": "--json",
+     "control": "toggle",
+     "dest": "json",
+     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
+    }
+   ]
+  },
+  {
+   "name": "forms",
+   "help": "brokers with no email: their form and your details, ready to paste",
+   "handler": "commands.do_forms",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "--limit",
+     "control": "number",
+     "dest": "limit",
+     "default": 10
+    },
+    {
+     "arg": "--type",
+     "control": "text",
+     "dest": "kind",
+     "default": "",
+     "metavar": "TYPE",
+     "help": "only one type of company, for example people-search; run \"types\" to see them"
+    },
+    {
+     "arg": "--match",
+     "control": "text",
+     "dest": "match",
+     "default": "",
+     "help": "only brokers whose name contains this text"
+    },
+    {
+     "arg": "--registered",
+     "control": "toggle",
+     "dest": "registered",
+     "help": "only brokers on a government registry, for this run"
+    }
+   ]
+  },
+  {
+   "name": "update-list",
+   "help": "(maintainers) write the bundled brokers.json",
+   "handler": "commands.do_update_list",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "file",
+     "control": "text",
+     "positional": true,
+     "dest": "file",
+     "default": "brokers.json",
+     "nargs": "?"
+    },
+    {
+     "arg": "--from",
+     "control": "text",
+     "dest": "files",
+     "default": "[]",
+     "metavar": "KEY=FILE",
+     "help": "a registry file downloaded by hand, for example or=oregon.csv"
+    }
+   ]
+  },
+  {
+   "name": "sent",
+   "help": "record that you sent drafts yourself",
+   "handler": null,
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "refs",
+     "control": "text",
+     "positional": true,
+     "dest": "refs",
+     "nargs": "+",
+     "help": "references, or \"all\"; REF:LABEL when several emails wait for one request"
+    }
+   ]
+  },
+  {
+   "name": "reply",
+   "help": "read a broker reply and get your answer",
+   "handler": "commands.do_reply",
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "ref",
+     "control": "text",
+     "positional": true,
+     "dest": "ref",
+     "nargs": "?",
+     "help": "the req-... reference; leave out if the reply contains it"
+    },
+    {
+     "arg": "file",
+     "control": "text",
+     "positional": true,
+     "dest": "file",
+     "nargs": "?",
+     "help": "file with the reply text; otherwise paste it"
+    }
+   ]
+  },
+  {
+   "name": "chase",
+   "help": "reminders and complaint routes",
+   "handler": "commands.do_chase",
+   "json_output": false,
+   "inputs": []
+  },
+  {
+   "name": "share",
+   "help": "print what you taught it, with nothing about you in it, to post as an issue",
+   "handler": null,
+   "json_output": false,
+   "inputs": []
+  },
+  {
+   "name": "teach",
+   "help": "it misread a reply: tell it what a few words meant, and it reads the next one itself",
+   "handler": null,
+   "json_output": false,
+   "inputs": [
+    {
+     "arg": "kind",
+     "control": "text",
+     "positional": true,
+     "dest": "kind"
+    },
+    {
+     "arg": "phrase",
+     "control": "text",
+     "positional": true,
+     "dest": "phrase"
+    }
+   ]
+  },
+  {
+   "name": "auto",
+   "help": "the whole routine in one command; put it on a schedule",
+   "handler": "commands.do_auto",
+   "json_output": true,
+   "inputs": [
+    {
+     "arg": "--limit",
+     "control": "number",
+     "dest": "limit",
+     "default": 20,
+     "help": "how many new letters each run (default 20)"
+    },
+    {
+     "arg": "--send",
+     "control": "toggle",
+     "dest": "send",
+     "help": "also send using configured mail credentials"
+    },
+    {
+     "arg": "--inbox",
+     "control": "toggle",
+     "dest": "inbox",
+     "help": "also read replies from your mailbox"
+    },
+    {
+     "arg": "--json",
+     "control": "toggle",
+     "dest": "json",
+     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
+    }
+   ]
+  },
+  {
+   "name": "inbox",
+   "help": "read the brokers' replies straight from your own mailbox; it only looks",
+   "handler": "commands.do_inbox",
+   "json_output": true,
+   "inputs": [
+    {
+     "arg": "--json",
+     "control": "toggle",
+     "dest": "json",
+     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
+    }
+   ]
+  },
+  {
+   "name": "update",
+   "help": "which version this is, and how to get a newer one; it changes nothing itself",
+   "handler": "commands.do_update",
+   "json_output": false,
+   "inputs": []
+  },
+  {
+   "name": "password",
+   "help": "is a password of yours in a known leak? only 5 characters of its fingerprint leave your computer",
+   "handler": "commands.do_password",
+   "json_output": false,
+   "inputs": []
+  },
+  {
+   "name": "status",
+   "help": "where things stand",
+   "handler": null,
+   "json_output": true,
+   "inputs": [
+    {
+     "arg": "--json",
+     "control": "toggle",
+     "dest": "json",
+     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
+    }
+   ]
+  },
+  {
+   "name": "more",
+   "help": "free privacy steps and links for brokers that use browser or device IDs",
+   "handler": "commands.do_more",
+   "json_output": false,
+   "inputs": []
+  },
+  {
+   "name": "mcp",
+   "help": "run as an MCP server for your AI",
+   "handler": "mcp_server.mcp_serve",
+   "json_output": false,
+   "inputs": []
+  }
+ ],
+ "prompt_sites": [
+  {
+   "module": "commands.py",
+   "function": "pick_place",
+   "prompts": [
+    {
+     "at": "commands.py:23",
+     "via": "ask",
+     "control": "text",
+     "text": "Pick a number",
+     "literal": true,
+     "function": "pick_place"
+    },
+    {
+     "at": "commands.py:28",
+     "via": "menu_number",
+     "control": "menu",
+     "text": "answer",
+     "literal": false,
+     "function": "pick_place"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_setup",
+   "prompts": [
+    {
+     "at": "commands.py:82",
+     "via": "ask",
+     "control": "text",
+     "text": "label",
+     "literal": false,
+     "function": "do_setup"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "browse_brokers",
+   "prompts": [
+    {
+     "at": "commands.py:172",
+     "via": "ask",
+     "control": "text",
+     "text": "Region",
+     "literal": true,
+     "function": "browse_brokers"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_letters",
+   "prompts": [
+    {
+     "at": "commands.py:228",
+     "via": "ask",
+     "control": "text",
+     "text": "\nWrite to every broker, or only names containing a word? (Enter for every broker)",
+     "literal": true,
+     "function": "do_letters",
+     "skip_if": "match is None"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "confirm",
+   "prompts": [
+    {
+     "at": "commands.py:236",
+     "via": "ask",
+     "control": "text",
+     "text": "Write to them anyway? (y/N)",
+     "literal": true,
+     "function": "confirm",
+     "skip_if": "prompts.ask('Write to them anyway? (y/N)').strip().lower() in ('y', 'yes')"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "ask_number",
+   "prompts": [
+    {
+     "at": "commands.py:246",
+     "via": "read_prompt",
+     "control": "secret",
+     "text": "'Your number including ' + prefix + ' (hidden): '",
+     "literal": false,
+     "function": "ask_number"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "mail_password",
+   "prompts": [
+    {
+     "at": "commands.py:337",
+     "via": "read_prompt",
+     "control": "secret",
+     "text": "'App password for ' + profile['email'] + ' (not saved): '",
+     "literal": false,
+     "function": "mail_password"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "deliver",
+   "prompts": [
+    {
+     "at": "commands.py:347",
+     "via": "ask",
+     "control": "text",
+     "text": "'Sending (SMTP) server (host or host:port) for ' + addresses.email_domain(profile['email'])                            + ', from your provider\\'s help pages (En",
+     "literal": false,
+     "function": "deliver",
+     "skip_if": "not outbound.smtp_host(profile)"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_optout_all",
+   "prompts": [
+    {
+     "at": "commands.py:397",
+     "via": "ask",
+     "control": "text",
+     "text": "Where do you live? Enter your country, US state, Quebec or setup location (list for options)",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "fresh"
+    },
+    {
+     "at": "commands.py:401",
+     "via": "ask",
+     "control": "text",
+     "text": "Which US state or DC?",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "coverage.plain(residence) in ('us', 'usa', 'unitedstates', 'unitedstatesofamerica')"
+    },
+    {
+     "at": "commands.py:406",
+     "via": "ask",
+     "control": "text",
+     "text": "Do you live in Quebec? (y/n)",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "coverage.plain(residence) in ('ca', 'can', 'canada')"
+    },
+    {
+     "at": "commands.py:414",
+     "via": "ask",
+     "control": "text",
+     "text": "'Country for local coverage' + (' (needed for most brokers)' if place == 'eu' else '')",
+     "literal": false,
+     "function": "do_optout_all",
+     "skip_if": "place in ('eu', 'other') and not (profile.get('country') or profile.get('batch_country'))"
+    },
+    {
+     "at": "commands.py:421",
+     "via": "ask",
+     "control": "text",
+     "text": "US state for local directories (Enter for nationwide lists only)",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "place == 'us_other' and not (profile.get('region') or profile.get('batch_state'))"
+    },
+    {
+     "at": "commands.py:438",
+     "via": "ask",
+     "control": "text",
+     "text": "more + ', ' + rest",
+     "literal": false,
+     "function": "do_optout_all",
+     "skip_if": "review['sellers_left_out'] and (prompts.can_ask() or not nothing_new())"
+    },
+    {
+     "at": "commands.py:448",
+     "via": "ask",
+     "control": "text",
+     "text": "S to send these emails and prepare forms, D for drafts and forms only, Enter to cancel",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "review['letters']"
+    },
+    {
+     "at": "commands.py:453",
+     "via": "ask",
+     "control": "text",
+     "text": "Prepare the form sheets? (y/N)",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "review['letters']"
+    },
+    {
+     "at": "commands.py:458",
+     "via": "ask",
+     "control": "text",
+     "text": "Full name",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "fresh"
+    },
+    {
+     "at": "commands.py:458",
+     "via": "ask",
+     "control": "text",
+     "text": "Email address",
+     "literal": true,
+     "function": "do_optout_all",
+     "skip_if": "fresh"
+    },
+    {
+     "at": "commands.py:464",
+     "via": "read_prompt",
+     "control": "secret",
+     "text": "'Your own ' + prefix + ' number for ' + item['name'] +                                       ' only, saved in that request (Enter to skip it): '",
+     "literal": false,
+     "function": "do_optout_all",
+     "skip_if": "item['number_required']"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_send",
+   "prompts": [
+    {
+     "at": "commands.py:495",
+     "via": "ask",
+     "control": "text",
+     "text": "Write to them anyway? (y/N)",
+     "literal": true,
+     "function": "do_send",
+     "skip_if": "prompts.can_ask()"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "send_menu",
+   "prompts": [
+    {
+     "at": "commands.py:542",
+     "via": "ask",
+     "control": "text",
+     "text": "'\\n' + question + ' (y/N)'",
+     "literal": false,
+     "function": "send_menu",
+     "skip_if": "prompts.ask('\\n' + question + ' (y/N)').lower() in ('y', 'yes')"
+    },
+    {
+     "at": "commands.py:543",
+     "via": "ask",
+     "control": "text",
+     "text": "Which ones? Their references, with spaces between them (Enter for every letter on your send page)",
+     "literal": true,
+     "function": "send_menu",
+     "skip_if": "prompts.ask('\\n' + question + ' (y/N)').lower() in ('y', 'yes')"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_reply",
+   "prompts": [
+    {
+     "at": "commands.py:565",
+     "via": "ask",
+     "control": "text",
+     "text": "'Which request is this about? Type its number, or the req-... reference' if maybe else                              'Which request is this about (the req-... re",
+     "literal": false,
+     "function": "do_reply",
+     "skip_if": "not ref and not replies.find_ref(state, text) and text.strip()"
+    },
+    {
+     "at": "commands.py:567",
+     "via": "menu_number",
+     "control": "menu",
+     "text": "answer",
+     "literal": false,
+     "function": "do_reply",
+     "skip_if": "not ref and not replies.find_ref(state, text) and text.strip()"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_telecom",
+   "prompts": [
+    {
+     "at": "commands.py:628",
+     "via": "ask",
+     "control": "text",
+     "text": "'The phone number you have with ' + name + ', so it can find your account (Enter to leave it out)'",
+     "literal": false,
+     "function": "do_telecom",
+     "skip_if": "phone is None and not (state.get('telecom') or {}).get(key, {}).get('phone')"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_password",
+   "prompts": [
+    {
+     "at": "commands.py:761",
+     "via": "read_prompt",
+     "control": "secret",
+     "text": "Password (Enter to skip): ",
+     "literal": true,
+     "function": "do_password"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_business",
+   "prompts": [
+    {
+     "at": "commands.py:885",
+     "via": "ask",
+     "control": "text",
+     "text": "Write to them? (y/n, Enter to leave it as it is)",
+     "literal": true,
+     "function": "do_business",
+     "skip_if": "switch is None"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_registered",
+   "prompts": [
+    {
+     "at": "commands.py:896",
+     "via": "ask",
+     "control": "text",
+     "text": "Write only to registered brokers? (y/n, Enter to leave it as it is)",
+     "literal": true,
+     "function": "do_registered",
+     "skip_if": "switch is None"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "apps_menu",
+   "prompts": [
+    {
+     "at": "commands.py:945",
+     "via": "ask",
+     "control": "text",
+     "text": "Allow writing to app-* platforms when named with --match? (y/n, Enter to leave it as it is)",
+     "literal": true,
+     "function": "apps_menu"
+    }
+   ]
+  },
+  {
+   "module": "commands.py",
+   "function": "do_form_problem",
+   "prompts": [
+    {
+     "at": "commands.py:984",
+     "via": "ask",
+     "control": "text",
+     "text": "Request reference (req-...)",
+     "literal": true,
+     "function": "do_form_problem"
+    },
+    {
+     "at": "commands.py:986",
+     "via": "ask",
+     "control": "text",
+     "text": "Type broken for a failed form or verification link, details to decline extra information, or retry to resume",
+     "literal": true,
+     "function": "do_form_problem",
+     "skip_if": "reason is None"
+    }
+   ]
+  },
+  {
+   "module": "mailsettings.py",
+   "function": "configure",
+   "prompts": [
+    {
+     "at": "mailsettings.py:163",
+     "via": "ask",
+     "control": "text",
+     "text": "protocol + ' server (host:port)'",
+     "literal": false,
+     "function": "configure"
+    },
+    {
+     "at": "mailsettings.py:167",
+     "via": "ask",
+     "control": "text",
+     "text": "protocol + ' security (starttls or ssl)'",
+     "literal": false,
+     "function": "configure"
+    },
+    {
+     "at": "mailsettings.py:168",
+     "via": "ask",
+     "control": "text",
+     "text": "protocol + ' username'",
+     "literal": false,
+     "function": "configure"
+    },
+    {
+     "at": "mailsettings.py:171",
+     "via": "ask",
+     "control": "text",
+     "text": "Optional trusted TLS certificate file (PEM, Enter for system trust)",
+     "literal": true,
+     "function": "configure"
+    },
+    {
+     "at": "mailsettings.py:189",
+     "via": "read_prompt",
+     "control": "secret",
+     "text": "SMTP app or Bridge password: ",
+     "literal": true,
+     "function": "configure",
+     "skip_if": "remember"
+    },
+    {
+     "at": "mailsettings.py:192",
+     "via": "read_prompt",
+     "control": "secret",
+     "text": "IMAP password (Enter for the same password): ",
+     "literal": true,
+     "function": "configure",
+     "skip_if": "remember"
+    }
+   ]
+  },
+  {
+   "module": "cloudmail.py",
+   "function": "configure",
+   "prompts": [
+    {
+     "at": "cloudmail.py:118",
+     "via": "ask",
+     "control": "text",
+     "text": "OAuth application client ID",
+     "literal": true,
+     "function": "configure"
+    },
+    {
+     "at": "cloudmail.py:122",
+     "via": "ask",
+     "control": "text",
+     "text": "Microsoft tenant ID or domain",
+     "literal": true,
+     "function": "configure",
+     "skip_if": "provider == 'graph'"
+    }
+   ]
+  },
+  {
+   "module": "menu.py",
+   "function": "menu",
+   "prompts": [
+    {
+     "at": "menu.py:36",
+     "via": "read_prompt",
+     "control": "text",
+     "text": "Choose an option: ",
+     "literal": true,
+     "function": "menu"
+    },
+    {
+     "at": "menu.py:40",
+     "via": "menu_number",
+     "control": "menu",
+     "text": "choice",
+     "literal": false,
+     "function": "menu"
+    }
+   ]
+  }
+ ],
+ "reaches": {
+  "setup --mail smtp|bridge": [
+   "mailsettings.py:configure"
+  ],
+  "setup --mail graph|gmail": [
+   "cloudmail.py:configure"
+  ]
+ }
+}

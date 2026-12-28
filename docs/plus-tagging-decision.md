@@ -21,7 +21,7 @@ sending side:
 - **Industry pattern**: Microsoft's Exchange Online docs state plus addresses are receive-only —
   "users cannot send from plus addresses." Apple's behaviour matches the pattern.
 - The **receiving** half is disputed too (sources conflict on whether iCloud delivers *to*
-  `you+tag@icloud.com`), which matters because broker replies would route to a tagged address.
+  a `+`-tagged address), which matters because broker replies would route to a tagged address.
 
 The tool's wire detail made it worse, not better: `outbound.ready_message` puts the tagged
 address in the `From` header, and `smtplib.send_message` derives the envelope sender from it —
