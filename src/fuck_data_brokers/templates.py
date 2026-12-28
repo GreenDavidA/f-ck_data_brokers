@@ -170,7 +170,7 @@ def first_letter(profile: Profile, broker: Broker, law: str, ref: str, everythin
         laws.request_text(law),
         tel_keep(broker) if everything == 'tel' else BROKER_ASK if everything is None else APP_ALL if everything else APP_KEEP,
         'Details, provided only so that you can locate my records:\n' + '\n'.join(details(profile)),
-        *filter(None, [person.reply_only_note(profile)]),
+        *filter(None, [person.own_domain_note(profile), person.reply_only_note(profile)]),
         'Please reply to this address with confirmation of the action taken and the date it was completed, or the specific reason any part of this request is declined. Please do not use these details for any purpose other than processing this request.',
         'Reference ' + ref + '.',
         profile['name'],
