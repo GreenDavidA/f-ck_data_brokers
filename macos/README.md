@@ -20,7 +20,10 @@ The app knows two things from `state.json` that change which prompts a command a
 The app targets macOS 14+ (one binary for 14–27; Liquid Glass and other 26+/27-only APIs are gated with
 `#available`, and standard controls adopt the system glass automatically on 26+). Layout uses native chrome —
 `NavigationSplitView` with a `.sidebar` list, `navigationTitle`s, toolbars, and `ContentUnavailableView` empty
-states — rather than hand-drawn cards.
+states — rather than hand-drawn cards. The design layer is deliberately small (`Design.swift`): the banner's
+green as the window tint, one SF Symbol per screen (`ScreenIcon`), system fonts and colors, and a single
+hand-built Liquid Glass cluster (the dashboard quick actions, 26+ only, bordered-prominent below). Glass
+never goes on scrollable content; standard controls carry it on 26+.
 
 Dashboards read `state.json` directly (defensively); every action is a CLI subprocess. The app has no write path
 to the records — it persists only its own settings (UserDefaults), walkthrough skip stamps (UserDefaults),

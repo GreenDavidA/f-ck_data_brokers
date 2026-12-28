@@ -26,6 +26,14 @@ struct WalkthroughView: View {
         return "Not done"
     }
 
+    private func statusIcon(_ status: String) -> String {
+        switch status {
+        case "Done": return "checkmark.circle.fill"
+        case "Skipped": return "arrow.forward.circle"
+        default: return "circle"
+        }
+    }
+
     var body: some View {
         if openingScreen, let summary, let screen = Catalog.screens.first(where: { $0.id == WalkthroughStep.allCases[stepIndex].destination }) {
             VStack(alignment: .leading, spacing: 12) {
@@ -37,9 +45,12 @@ struct WalkthroughView: View {
             let step = WalkthroughStep.allCases[stepIndex]
             VStack(alignment: .leading, spacing: 14) {
                 Text("Getting started").font(.title.bold())
-                Text("Step \(stepIndex + 1) of \(WalkthroughStep.allCases.count): \(step.title)")
+                ProgressView(value: Double(stepIndex + 1), total: Double(WalkthroughStep.allCases.count))
+                Text("Step \(stepIndex + 1) of \(WalkthroughStep.allCases.count): \(step.title)").font(.headline)
                 ForEach(WalkthroughStep.allCases) { listed in
                     HStack {
+                        Image(systemName: statusIcon(status(of: listed)))
+                            .foregroundStyle(status(of: listed) == "Done" ? .green : .secondary)
                         Text(listed.title)
                         Spacer()
                         Text(status(of: listed)).foregroundStyle(.secondary)
@@ -51,6 +62,7 @@ struct WalkthroughView: View {
                 HStack {
                     Button("Open \(step.title)") { openingScreen = true }
                     Button(status(of: step) == "Done" ? "Next" : "Skip for now") { advance() }
+                        .buttonStyle(.borderedProminent)
                     if stepIndex > 0 {
                         Button("Back") { stepIndex -= 1 }
                     }

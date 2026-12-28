@@ -78,15 +78,22 @@ struct ScreenView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var records: Records
     let screen: Screen
+    var navigate: ((String) -> Void)? = nil
     @State private var text: [String: String] = [:]
     @State private var toggles: [String: Bool] = [:]
     @State private var lastRun = ""
+    @State private var lastOK = false
     @State private var refusal = ""
 
     var body: some View {
         Form {
             Section {
-                Text(screen.blurb).font(.callout).foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: ScreenIcon.forID(screen.id))
+                        .font(.title2).foregroundStyle(.tint)
+                        .frame(width: 32, height: 32)
+                    Text(screen.blurb).font(.callout).foregroundStyle(.secondary)
+                }
                 if screen.id == "send" && records.facts.warningNeeded {
                     // D2: the warning is a banner only — no confirmation, no extra field. The CLI holds
                     // first letters until it is answered once at a terminal; follow-ups still go.
@@ -96,19 +103,29 @@ struct ScreenView: View {
                         .foregroundStyle(.orange)
                 }
             }
-            Section {
+            Section("Your answers") {
                 ForEach(screen.fields) { field in control(field) }
             }
             Section {
                 if !refusal.isEmpty { Label(refusal, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 HStack {
-                    Button("Run") { run() }
-                        .disabled(tool.busy)
-                        .keyboardShortcut(.defaultAction)
+                    Button { run() } label: {
+                        Label("Run", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(tool.busy)
+                    .keyboardShortcut(.defaultAction)
                     if tool.busy { ProgressView().controlSize(.small) }
                     Spacer()
                 }
-                if !lastRun.isEmpty { Text(lastRun).font(.caption).foregroundStyle(.secondary) }
+                if !lastRun.isEmpty {
+                    Label(lastRun, systemImage: lastOK ? "checkmark.circle" : "xmark.circle")
+                        .foregroundStyle(lastOK ? .green : .red)
+                    if navigate != nil {
+                        Button("Show in Log") { navigate?("log") }
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -168,8 +185,10 @@ struct ScreenView: View {
         let secrets = screen.fields.filter { $0.kind == .secret }
             .compactMap { text[$0.id] }.filter { !$0.isEmpty }
         lastRun = "Running: " + built.argv.joined(separator: " ")
+        lastOK = false
         Task {
             let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
+            lastOK = result.ok
             lastRun = result.ok ? "Done — its words are in the Log." : "It stopped (exit \(result.status)) — its words are in the Log."
             if screen.notifies { Notify.fromRoutines(result, tool: tool) }
             records.refresh()

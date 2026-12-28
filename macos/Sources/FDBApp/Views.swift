@@ -40,6 +40,7 @@ struct ContentView: View {
                 .task { Notify.askPermission() }
         } else if showWalkthrough {
             WalkthroughView(tool: tool, records: records, config: config)
+                .tint(Design.accent)
                 .frame(minWidth: 860, minHeight: 560)
                 .task { Notify.askPermission() }
         } else {
@@ -52,7 +53,7 @@ struct ContentView: View {
                         ForEach(group.subgroups) { subgroup in
                             Section(subgroup.name.isEmpty ? group.name : group.name + " › " + subgroup.name) {
                                 ForEach(subgroup.screens) { screen in
-                                    Label(screen.title, systemImage: group.systemImage).tag(screen.id)
+                                    Label(screen.title, systemImage: ScreenIcon.forID(screen.id)).tag(screen.id)
                                 }
                             }
                         }
@@ -68,6 +69,7 @@ struct ContentView: View {
                 detail
             }
             .navigationSplitViewStyle(.balanced)
+            .tint(Design.accent)
             .frame(minWidth: 860, minHeight: 560)
             .task { Notify.askPermission() }
         }
@@ -87,7 +89,8 @@ struct ContentView: View {
                                    description: Text("Pick something from the list."))
         default:
             if let screen = Catalog.screens.first(where: { $0.id == selection }) {
-                ScreenView(tool: tool, records: records, screen: screen).id(screen.id)
+                ScreenView(tool: tool, records: records, screen: screen,
+                           navigate: { selection = $0 }).id(screen.id)
             } else {
                 ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
                                        description: Text("Pick something from the list."))
@@ -107,82 +110,107 @@ struct DashboardView: View {
     private var schedule: ScheduleFacts? { ScheduleFacts.load(fromPath: config.plistFile) }
 
     var body: some View {
-        ScrollView {
-            switch records.load {
-            case .notSetYet:
-                ContentUnavailableView("No records yet", systemImage: "tray",
-                    description: Text("Run the tool once in a terminal (setup, then letters), or point this app at your records in Settings. The dashboard reads the same state.json the CLI keeps — it never changes anything by itself."))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            case .unreadable(let why):
-                ContentUnavailableView("The records cannot be read", systemImage: "exclamationmark.triangle",
-                    description: Text(why + "\nChecked " + config.stateFile))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            case .loaded(let summary):
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(summary.name.isEmpty ? "Your requests" : summary.name).font(.title.bold())
-                    if !summary.email.isEmpty {
-                        Text(summary.email).foregroundStyle(.secondary)
+        switch records.load {
+        case .notSetYet:
+            ContentUnavailableView("No records yet", systemImage: "tray",
+                description: Text("Run the tool once in a terminal (setup, then letters), or point this app at your records in Settings. The dashboard reads the same state.json the CLI keeps — it never changes anything by itself."))
+                .navigationTitle("Dashboard")
+        case .unreadable(let why):
+            ContentUnavailableView("The records cannot be read", systemImage: "exclamationmark.triangle",
+                description: Text(why + "\nChecked " + config.stateFile))
+                .navigationTitle("Dashboard")
+        case .loaded(let summary):
+            let widgets = DashboardModel.widgets(summary: summary, mail: mail,
+                                                 scheduleInstalled: scheduleInstalled, schedule: schedule)
+            List {
+                Section("Overview") {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person").font(.title2).foregroundStyle(.tint)
+                            .frame(width: 32, height: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(summary.name.isEmpty ? "Your requests" : summary.name).font(.title3.bold())
+                            if !summary.email.isEmpty {
+                                Text(summary.email).foregroundStyle(.secondary)
+                            }
+                            Text("\(summary.brokers) brokers on the list").foregroundStyle(.secondary)
+                        }
                     }
                     if !Walkthrough.isComplete(summary: summary, mail: mail, skipped: WalkthroughSkip.skipped) {
                         Button("Continue setup") { config.showWalkthrough = true }
                             .buttonStyle(.borderedProminent)
                     }
-                    HStack {
-                        ForEach(DashboardModel.quickActions(mail: mail), id: \.id) { action in
-                            Button(action.title) { runQuick(action.argv) }
-                                .disabled(tool.busy)
-                        }
+                    QuickActionsCluster(actions: DashboardModel.quickActions(mail: mail),
+                                        disabled: tool.busy) { runQuick($0) }
+                }
+                if DashboardModel.isAllQuiet(widgets: widgets, scheduleInstalled: scheduleInstalled) {
+                    Section("All quiet") {
+                        Text(DashboardModel.allQuietText(summary: summary, schedule: schedule)).font(.title3)
                     }
-                    let widgets = DashboardModel.widgets(summary: summary, mail: mail,
-                                                         scheduleInstalled: scheduleInstalled, schedule: schedule)
-                    if DashboardModel.isAllQuiet(widgets: widgets, scheduleInstalled: scheduleInstalled) {
-                        Text(DashboardModel.allQuietText(summary: summary, schedule: schedule))
-                            .font(.title3)
-                    }
-                    ForEach(widgets) { widget in
-                        Button(action: { navigate(widget.destination) }) {
-                            HStack {
-                                Image(systemName: widget.systemImage)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(widget.title).font(.headline)
-                                    Text(widget.detail).font(.callout).foregroundStyle(.secondary)
+                }
+                if !widgets.isEmpty {
+                    Section("Needs attention") {
+                        ForEach(widgets) { widget in
+                            Button { navigate(widget.destination) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: widget.systemImage)
+                                        .font(.title3).foregroundStyle(.tint).frame(width: 32, height: 32)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(widget.title).font(.headline)
+                                        Text(widget.detail).font(.callout).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
-                    Text("By state").font(.headline)
+                }
+                Section("By state") {
                     ForEach(DashboardModel.toplineChips(summary: summary), id: \.phrase) { chip in
-                        HStack { Text(chip.phrase); Spacer(); Text(String(chip.count)).foregroundStyle(.secondary) }
+                        HStack {
+                            Text(chip.phrase)
+                            Spacer()
+                            Text(String(chip.count)).foregroundStyle(.secondary)
+                        }
                     }
-                    HStack(spacing: 8) {
-                        stanceChip("Work contacts: \(summary.business ? "written to" : "not written to")", "business")
-                        stanceChip("Registry only: \(summary.registered ? "on" : "off")", "registered")
-                        stanceChip("App platforms: \(summary.avoidApps ? "excluded" : "named only")", "apps")
-                        Text("\(summary.brokers) brokers on the list").foregroundStyle(.secondary)
-                    }
+                }
+                Section("Your settings") {
+                    stanceRow("Work contacts", summary.business ? "written to" : "not written to", "business")
+                    stanceRow("Registry only", summary.registered ? "on" : "off", "registered")
+                    stanceRow("App platforms", summary.avoidApps ? "excluded" : "named only", "apps")
+                }
+                Section {
                     Text(DashboardModel.footer).font(.caption).foregroundStyle(.secondary)
-                    Text("Read " + records.lastRead.formatted(date: .omitted, time: .standard) + " — refreshed every 5 seconds from state.json.")
+                    Text("Read " + records.lastRead.formatted(date: .omitted, time: .standard)
+                        + " — refreshed every 5 seconds from state.json.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-        }
-        .padding()
-        .navigationTitle("Dashboard")
-        .toolbar {
-            ToolbarItem {
-                Button("Refresh") { records.refresh() }
+            .navigationTitle("Dashboard")
+            .toolbar {
+                ToolbarItem {
+                    Button { records.refresh() } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .keyboardShortcut("r", modifiers: .command)
+                }
             }
         }
     }
 
-    private func stanceChip(_ label: String, _ destination: String) -> some View {
-        Button(label) { navigate(destination) }.buttonStyle(.bordered)
+    private func stanceRow(_ label: String, _ value: String, _ destination: String) -> some View {
+        Button { navigate(destination) } label: {
+            HStack {
+                Text(label)
+                Spacer()
+                Text(value).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func runQuick(_ argv: [String]) {
@@ -194,19 +222,52 @@ struct DashboardView: View {
     }
 }
 
+/// The one floating cluster: Liquid Glass on macOS 26+ (the only hand-built glass in the app;
+/// standard controls adopt it automatically), bordered-prominent buttons below 26.
+struct QuickActionsCluster: View {
+    let actions: [(id: String, title: String, argv: [String])]
+    let disabled: Bool
+    let run: ([String]) -> Void
+
+    var body: some View {
+        if #available(macOS 26, *) {
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    ForEach(actions, id: \.id) { action in
+                        Button(action.title) { run(action.argv) }
+                            .buttonStyle(.glass)
+                            .glassEffect()
+                            .disabled(disabled)
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 12) {
+                ForEach(actions, id: \.id) { action in
+                    Button(action.title) { run(action.argv) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(disabled)
+                }
+            }
+        }
+    }
+}
+
 struct ScheduleView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var config: Config
     let navigate: (String) -> Void
 
     @State private var atDate = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
-    @State private var every = 0
+    @State private var mode = 0  // 0 = daily, 1 = every N hours
+    @State private var every = 6
     @State private var sendMail = true
     @State private var readInbox = true
     @State private var limit = 20
     @State private var lastStatus = ""
     @State private var current: ScheduleFacts? = nil
     @State private var currentMissing = false
+    @State private var confirmRemove = false
 
     var body: some View {
         Form {
@@ -214,17 +275,28 @@ struct ScheduleView: View {
                 if currentMissing {
                     Text("Installed, but the plist cannot be read. Run install again.")
                 } else if let current {
-                    Text(current.dailyAt.map { "Daily at \($0)" } ?? (current.everyHours.map { "Every \($0) hour(s)" } ?? "Installed"))
-                    Text("Flags: \(current.send ? "--send " : "")\(current.inbox ? "--inbox " : "")"
-                        + (current.limit.map { "--limit \($0)" } ?? ""))
+                    LabeledContent("When", value: current.dailyAt.map { "Daily at \($0)" }
+                        ?? (current.everyHours.map { "Every \($0) hour(s)" } ?? "Installed"))
+                    LabeledContent("Sends", value: current.send ? "Yes" : "No")
+                    LabeledContent("Reads the inbox", value: current.inbox ? "Yes" : "No")
+                    if let limit = current.limit {
+                        LabeledContent("New letters each run", value: String(limit))
+                    }
                 } else {
                     Text("Nothing is scheduled.")
                 }
             }
             Section("The Mac's own schedule (launchd)") {
-                DatePicker("Daily at", selection: $atDate, displayedComponents: .hourAndMinute)
-                    .disabled(every > 0)
-                Stepper("Or every \(every) hours (0 = daily)", value: $every, in: 0...720)
+                Picker("Runs", selection: $mode) {
+                    Text("Daily at").tag(0)
+                    Text("Every … hours").tag(1)
+                }
+                .pickerStyle(.segmented)
+                if mode == 0 {
+                    DatePicker("Daily at", selection: $atDate, displayedComponents: .hourAndMinute)
+                } else {
+                    Stepper("Every \(every) hours", value: $every, in: 1...720)
+                }
                 Toggle("Each run also sends", isOn: $sendMail)
                 Text("Sending on schedule needs a remembered mailbox password (launchd carries no environment). "
                     + "Set it on the Mailbox screen with Remember.")
@@ -235,9 +307,10 @@ struct ScheduleView: View {
                 Stepper("New letters each run: \(limit) (0–200)", value: $limit, in: 0...200)
                 HStack {
                     Button("Install") { Task { await install() } }
+                        .buttonStyle(.borderedProminent)
                     Button("Status") { Task { await status() } }
                     Button("Run now") { Task { await runNow() } }
-                    Button("Remove", role: .destructive) { Task { await remove() } }
+                    Button("Remove", role: .destructive) { confirmRemove = true }
                 }
                 .disabled(tool.busy)
                 Text("Runs \"auto\" as you, at the set time, whether or not this app is open. Its words go to auto.log beside your records.")
@@ -249,6 +322,12 @@ struct ScheduleView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Schedule")
+        .confirmationDialog("Remove the schedule?", isPresented: $confirmRemove) {
+            Button("Remove", role: .destructive) { Task { await remove() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The LaunchAgent is uninstalled. Nothing will run on its own until you install it again.")
+        }
         .onAppear(perform: refreshCurrent)
     }
 
@@ -263,7 +342,7 @@ struct ScheduleView: View {
     }
 
     private func install() async {
-        lastStatus = text(await tool.run(ScheduleFacts.installArguments(at: atString, every: every,
+        lastStatus = text(await tool.run(ScheduleFacts.installArguments(at: atString, every: mode == 1 ? every : 0,
                                                                         send: sendMail, inbox: readInbox, limit: limit)))
         refreshCurrent()
     }
@@ -290,37 +369,58 @@ struct LogView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var config: Config
     @State private var scheduledLines: [String] = []
+    @State private var source = 0  // 0 = app-driven, 1 = scheduled
+    @State private var searchText = ""
+
+    private var lines: [String] {
+        let all = source == 0 ? tool.logLines : scheduledLines
+        guard !searchText.isEmpty else { return all }
+        return all.filter { $0.localizedCaseInsensitiveContains(searchText) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("App-driven runs").font(.headline)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(tool.logLines.enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.system(.caption, design: .monospaced))
-                    }
+            HStack(spacing: 12) {
+                Picker("Source", selection: $source) {
+                    Text("App-driven runs").tag(0)
+                    Text("Scheduled runs").tag(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Divider()
-            HStack {
-                Text("Scheduled runs (auto.log, as launchd wrote it — read-only)").font(.headline)
-                Button("Refresh") { scheduledLines = AppLog.readTail(config.autoLogFile) }
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(scheduledLines.enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.system(.caption, design: .monospaced))
-                    }
+                .pickerStyle(.segmented)
+                TextField("Search", text: $searchText, prompt: Text("Search"))
+                Button("Copy shown") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if source == 1 {
+                Text("auto.log, as launchd wrote it — read-only. The app never parses or edits it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if lines.isEmpty {
+                ContentUnavailableView(source == 0 ? "No runs yet" : "No scheduled runs yet",
+                                       systemImage: "text.alignleft",
+                                       description: Text(source == 0
+                                                           ? "Runs started from this app will appear here."
+                                                           : "Scheduled runs write to auto.log beside your records."))
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            Text(line).font(.system(.caption, design: .monospaced))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .padding()
         .navigationTitle("Log")
         .toolbar {
             ToolbarItem {
-                Button("Refresh") { scheduledLines = AppLog.readTail(config.autoLogFile) }
+                Button { scheduledLines = AppLog.readTail(config.autoLogFile) } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .keyboardShortcut("r", modifiers: .command)
             }
         }
         .onAppear { scheduledLines = AppLog.readTail(config.autoLogFile) }
