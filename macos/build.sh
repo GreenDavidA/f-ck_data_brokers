@@ -12,6 +12,7 @@ APP="build/FDB.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/fdb"
 cp .build/release/FDBApp "$APP/Contents/MacOS/FDBApp"
+cp FDB.icns "$APP/Contents/Resources/FDB.icns"
 cp ../fuck_data_brokers.py "$APP/Contents/Resources/fdb/fuck_data_brokers.py"
 cp -R ../src "$APP/Contents/Resources/fdb/src"
 find "$APP/Contents/Resources/fdb" -name __pycache__ -type d -prune -exec rm -rf {} +

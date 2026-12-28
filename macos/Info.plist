@@ -10,6 +10,8 @@
     <string>dev.databrokers.fdb-app</string>
     <key>CFBundleExecutable</key>
     <string>FDBApp</string>
+    <key>CFBundleIconFile</key>
+    <string>FDB</string>
     <key>CFBundleVersion</key>
     <string>__VERSION__</string>
     <key>CFBundleShortVersionString</key>
