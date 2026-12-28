@@ -10,16 +10,20 @@ a tool that writes and sends data-removal requests to brokers — plus the macOS
 features built on it here. Since 2026-12-27 it lives as a **public fork**,
 [GreenDavidA/f-ck_data_brokers](https://github.com/GreenDavidA/f-ck_data_brokers):
 the owner's explicit choice — a real fork, name kept, and the branch's history
-public by acceptance. It is **never contributed upstream**, and the repo still
-holds code only: `state.json`, letters and mail settings are never committed —
-public or not. The earlier private copy was renamed `f-ck_data_brokers-archive`
+public by acceptance. The branch itself is **never contributed upstream**;
+tool-side changes worth proposing go through the second track in
+`docs/upstream-contributions.md`, only with the owner's consent for each.
+The repo holds code only: `state.json`, letters and mail settings are never
+committed — public or not. The earlier private copy was renamed `f-ck_data_brokers-archive`
 and is now redundant.
 
 Syncing stays conflict-free by policy: **no existing code is changed.**
 Everything we add is supplemental — new directories (`macos/`, `docs/`,
 `contract/`, …) or additional files in existing directories. The fork's `main`
 is never pushed to; it stays pure upstream. The standing exceptions are noted
-under Standing constraints.
+under Standing constraints. The working rules for coding agents — branch
+topology, guardrails, verification commands — live in `AGENTS.md`; this
+document wins when the two disagree.
 
 ## The app is a first-class surface
 
@@ -27,7 +31,9 @@ The Mac app is not a thin wrapper to be grudgingly maintained. It is the primary
 way a person works with this tool, and it is held to four bars:
 
 1. **Parity floor.** The app does, at minimum, every command a person performs
-   as part of exercising their rights. Every such command has a screen; a new
+   as part of exercising their rights — and the journey around them: getting
+   started is not a named exception, so the app owns first-time setup too (the
+   walkthrough; Design record). Every such command has a screen; a new
    command upstream earns a screen, and the drift check fails loudly until it
    has one. Named exceptions, each recorded with its reason:
    - `mcp` — runs the tool as a server for an AI client; its user is not a
@@ -45,7 +51,10 @@ way a person works with this tool, and it is held to four bars:
 3. **Visibility.** The app shows the whole picture of a person's total effort
    towards removal: current state, what is waiting, what was answered, what is
    running on schedule. A screen a person opens should answer "where do I stand?"
-   without running a command.
+   without running a command. The agreed design adds the other half: the
+   dashboard also answers *"what needs me?"* — an action stack of widgets over
+   the raw records, with controls that follow the direct-run rule (Design
+   record).
 4. **The terminal stays the reference.** Functionality is defined by the CLI's
    own behavior, not reinvented in Swift. The app may exceed the CLI with native
    features, but it may not fork the tool's meaning — that is what keeps
@@ -67,11 +76,15 @@ for its own `--json` runs.
 - **Core logic out of the UI.** SwiftUI views render; logic lives in types and
   engine files (`Form.swift`, `Records.swift`, `Tool.swift`), where Swift apps
   keep it.
-- **Parity is guarded, not hoped for.** Two automated checks pin both ends of the
-  contract: `tests/test_macos_screens.py` (command coverage + prompt-order
-  anchors, read out of the Swift sources) and `macos/Tests/FDBAppTests` (what each
-  screen actually pipes and when). They run after every upstream merge; a failure
-  names the screen to fix.
+- **Parity is guarded, not hoped for.** The contract layer is pinned at both
+  ends by four mechanisms: `tests/test_contract.py` (CLI ↔
+  `contract/commands.json`, regenerated from the CLI's own source by
+  `contract/extract.py`), `tests/test_macos_screens.py` (command coverage +
+  prompt-order anchors, read out of the Swift sources),
+  `macos/Tests/FDBAppTests/ContractTests.swift` (contract ↔ screens), and the
+  mapping tests (what each screen actually pipes and when). They run after
+  every upstream merge; a failure names the screen or command to fix — fix
+  the mapping, never the test.
 
 ## Distribution
 
@@ -111,6 +124,10 @@ No App Store — the $99 developer account is not part of this. Instead:
   that specific action. Tool-side changes worth proposing are registered —
   candidates only, nothing filed — in `docs/upstream-contributions.md`; the
   working rules for that second track live in `AGENTS.md`.
+- **The app is read-only toward the tool's data.** It runs commands and reads
+  records; it never writes `state.json`, `mail.json`, drafts, or `auto.log`.
+  What the app owns — its run log, its skip records — lives beside them,
+  plainly the app's.
 
 ## Where this stands today
 
@@ -120,19 +137,25 @@ No App Store — the $99 developer account is not part of this. Instead:
 | Native scheduling | Done — `schedule` installs a LaunchAgent behind `auto` |
 | Notifications | App-driven `--json` runs notify; scheduled runs are pull-based by design (widgets + `auto.log` tail) — subscriptions deferred by choice |
 | Visibility | Counts and state shown today; the action-oriented dashboard is agreed — see the Design record; per-screen review pending |
+| User flows & structure | Walkthrough, navigation treeview, action-layer dashboard, two-source Log view, and two-layer run logging agreed 2026-12-27; no code written for them yet — per-screen reviews are next |
 | Interface seam | `contract/commands.json` — generated from the CLI's own source, policed at both ends by the test suites; screens stay hand-designed against it. `Screen.build → Run → Tool` unchanged |
 | Packaging Action | Standard steps; on demand (`workflow_dispatch`) while the macOS runner pool is under capacity — push trigger paused |
 | Mailbox setup | Pending on the owner: app-specific password → `setup --mail smtp --remember` → `schedule install` |
 
-## Design record — user flows, structure, dashboard (in progress)
+## Design record — user flows, structure, dashboard
 
-Recorded as decisions land; final pass after the dashboard design review.
+Recorded as decisions land. The structure phase is complete: the flows,
+navigation, dashboard model, views and logging below were agreed 2026-12-27,
+and **no code has been written for them yet** — the per-screen reviews come
+first. They proceed in order: Write letters, Review & send a regional batch,
+Mailbox, Dashboard, then the remaining screens; each review adds its own
+entry here.
 
 **Dashboard count alignment (2026-12-27).** Three divergences between the app's
 counts and the terminal were investigated and dismissed as gaps in the app's
 decoder, not tool bugs — the CLI is internally consistent (see
-`docs/upstream-contributions.md`, "Investigated and dismissed"). Fixed in
-`macos/Sources/FDBApp/Records.swift`, pinned by fixture unit tests:
+`docs/upstream-contributions.md`, "Investigated and dismissed"). The fixes
+land in `macos/Sources/FDBApp/Records.swift`, pinned by fixture unit tests:
 
 1. **Overdue** must count everything `waiting_for_reply` covers — `sent`,
    `acknowledged`, `answered`, and non-telecom `suppressed` — minus `left_out`
@@ -279,7 +302,7 @@ is CLI judgment and is never re-derived.
 ## Open questions
 
 1. ~~`mcp` and `update-list`~~ — resolved 2026-12-27: named exceptions above.
-2. **The contract layer** — resolved 2026-12-28: built and wired. A machine-readable
+2. **The contract layer** — resolved 2026-12-27: built and wired. A machine-readable
    specification of each command's control path — inputs (flags, positionals,
    choices, defaults), prompts (order, wording, secret-or-not, skip rules) and
    outputs (structured where the CLI offers `--json`, otherwise how the app
@@ -289,7 +312,7 @@ is CLI judgment and is never re-derived.
    on purpose. Drift is then computed on both ends: CLI ↔ spec (checked from
    the tool's own `COMMANDS` table and prompt anchors) and spec ↔ app screens
    (coverage: every input mapped or defaulted, every prompt answered or
-   skipped, every output presented or named). Built 2026-12-28:
+   skipped, every output presented or named). Built 2026-12-27:
    `contract/extract.py` generates `contract/commands.json` from the CLI's own source
    (35 commands, 72 inputs, 21 prompt sites, 42 prompts); `docs/app-contract.md`
    records the shape and the control-to-UI mapping. Neither side reads the JSON at
