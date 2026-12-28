@@ -1,5 +1,6 @@
 // Running the tool: the same commands a person types, as subprocesses, with their words or --json coming back.
-// Nothing is reimplemented here — the CLI is the workflow, and this is its hands.
+// Nothing is reimplemented here — the CLI is the workflow, and this is its hands. Runs are recorded in the
+// app's own fdb-app.log (AppLog), never in the tool's auto.log.
 
 import Foundation
 import Combine
@@ -9,12 +10,16 @@ final class Config: ObservableObject {
     @Published var repoPath: String { didSet { UserDefaults.standard.set(repoPath, forKey: "fdb.repoPath") } }
     @Published var pythonPath: String { didSet { UserDefaults.standard.set(pythonPath, forKey: "fdb.pythonPath") } }
     @Published var fdbHome: String { didSet { UserDefaults.standard.set(fdbHome, forKey: "fdb.fdbHome") } }
+    @Published var showWalkthrough: Bool { didSet { UserDefaults.standard.set(showWalkthrough, forKey: "fdb.showWalkthrough") } }
+    @Published var walkthroughDismissed: Bool { didSet { UserDefaults.standard.set(walkthroughDismissed, forKey: "fdb.walkthroughDismissed") } }
 
     init() {
         let defaults = UserDefaults.standard
         repoPath = defaults.string(forKey: "fdb.repoPath") ?? ""
         pythonPath = defaults.string(forKey: "fdb.pythonPath") ?? "/usr/bin/python3"
         fdbHome = defaults.string(forKey: "fdb.fdbHome") ?? ""
+        showWalkthrough = defaults.bool(forKey: "fdb.showWalkthrough")
+        walkthroughDismissed = defaults.bool(forKey: "fdb.walkthroughDismissed")
     }
 
     /// The folder state.json lives in: the configured one, or the tool's own default.
@@ -24,17 +29,36 @@ final class Config: ObservableObject {
     }
 
     var stateFile: String { homeFolder + "/state.json" }
+    var mailFile: String { homeFolder + "/mail.json" }
+    var autoLogFile: String { homeFolder + "/auto.log" }
+    var appLogFile: String { homeFolder + "/fdb-app.log" }
+    var plistFile: String {
+        (NSHomeDirectory() as NSString).expandingTildeInPath
+            + "/Library/LaunchAgents/dev.databrokers.fdb-auto.plist"
+    }
 
-    /// How to start the tool: the launcher in a checkout when there is one, the installed package otherwise.
-    var program: [String] {
+    /// The tool bundled in the .app (Contents/Resources/fdb/), when this is a bundled build.
+    var bundledLauncher: String? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("fdb/fuck_data_brokers.py") else { return nil }
+        return url.path
+    }
+
+    /// How to start the tool: a checkout launcher when configured, the bundled copy next,
+    /// the installed package otherwise (D1).
+    nonisolated static func program(repoPath: String, pythonPath: String, bundledLauncher: String?) -> [String] {
         let launcher = (repoPath as NSString).appendingPathComponent("fuck_data_brokers.py")
         if !repoPath.isEmpty && FileManager.default.isReadableFile(atPath: launcher) {
             return [pythonPath, launcher]
         }
+        if let bundledLauncher, FileManager.default.isReadableFile(atPath: bundledLauncher) {
+            return [pythonPath, bundledLauncher]
+        }
         return [pythonPath, "-m", "fuck_data_brokers"]
     }
 
-    var canRun: Bool { !repoPath.isEmpty }
+    var program: [String] { Self.program(repoPath: repoPath, pythonPath: pythonPath, bundledLauncher: bundledLauncher) }
+
+    var canRun: Bool { !program.contains("-m") }
 }
 
 struct ToolResult {
@@ -61,24 +85,26 @@ final class Tool: ObservableObject {
 
     init(config: Config) {
         self.config = config
+        logLines = AppLog.readTail(config.appLogFile, limit: AppLog.maxLines)
     }
 
     func say(_ line: String) {
-        logLines.append(line)
-        if logLines.count > 500 { logLines.removeFirst(logLines.count - 500) }
+        logLines = AppLog.cappedLines(existing: logLines, new: [AppLog.append(line, to: config.appLogFile)])
     }
 
     /// Run the tool with the given arguments, exactly as a person would type them. Nothing is invented here:
-    /// the commands are the CLI's own, and their words or --json are what come back.
+    /// the commands are the CLI's own, and their words or --json are what come back. `secrets` are the
+    /// values of secret fields on the screen that started the run; they are redacted from every logged line.
     @discardableResult
-    func run(_ arguments: [String], stdin: String? = nil) async -> ToolResult {
+    func run(_ arguments: [String], stdin: String? = nil, secrets: [String] = []) async -> ToolResult {
         busy = true
         defer { busy = false }
-        say("$ " + arguments.joined(separator: " "))
+        say(AppLog.redact("$ " + arguments.joined(separator: " "), secrets: secrets))
         let result = await Self.execute(program: config.program, arguments: arguments,
-                                       environment: Self.environment(home: config.fdbHome), stdin: stdin)
+                                        environment: Self.environment(home: config.fdbHome), stdin: stdin)
+        AppLog.logRun(arguments, status: result.status)
         for line in (result.out + result.err).split(separator: "\n", omittingEmptySubsequences: true) {
-            say("  " + line)
+            say(AppLog.redact("  " + line, secrets: secrets))
         }
         if !result.ok { say("  (exit \(result.status))") }
         return result

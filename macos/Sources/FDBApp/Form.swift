@@ -50,13 +50,22 @@ struct Screen: Identifiable {
     var check: (Values) -> String? = { _ in nil }
     /// The command answers with --json; let its result post a notification.
     var notifies = false
+    /// Refuse to run before a profile exists (D11: Mailbox). A `provider` value of "clear" is exempt,
+    /// as the CLI allows `setup --mail clear` without a profile.
+    var requiresProfile = false
 }
 
-struct ScreenGroup: Identifiable {
+struct NavSubgroup: Identifiable {
+    let id: String
+    let name: String  // empty: render flat under the group
+    let screens: [Screen]
+}
+
+struct NavGroup: Identifiable {
     let id: String
     let name: String
     let systemImage: String
-    let screens: [Screen]
+    let subgroups: [NavSubgroup]
 }
 
 enum Plausible {
@@ -78,6 +87,14 @@ struct ScreenView: View {
         Form {
             Section {
                 Text(screen.blurb).font(.callout).foregroundStyle(.secondary)
+                if screen.id == "send" && records.facts.warningNeeded {
+                    // D2: the warning is a banner only — no confirmation, no extra field. The CLI holds
+                    // first letters until it is answered once at a terminal; follow-ups still go.
+                    Label("Some of these companies may not have you yet. This letter gives them your name and email. "
+                        + "New first letters will be held until you answer this once at a terminal; follow-ups still go.",
+                        systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
             }
             Section {
                 ForEach(screen.fields) { field in control(field) }
@@ -139,12 +156,19 @@ struct ScreenView: View {
 
     private func run() {
         let values = Values(text: text, toggles: toggles)
+        if screen.requiresProfile && !records.facts.hasProfile && values.v("provider") != "clear" {
+            refusal = "Mailbox needs your details first: run \"Your details\" (setup) before configuring mail. "
+                + "The tool will not ask for mail settings without a profile."
+            return
+        }
         refusal = screen.check(values) ?? ""
         if !refusal.isEmpty { return }
         let built = screen.build(values, records.facts)
+        let secrets = screen.fields.filter { $0.kind == .secret }
+            .compactMap { text[$0.id] }.filter { !$0.isEmpty }
         lastRun = "Running: " + built.argv.joined(separator: " ")
         Task {
-            let result = await tool.run(built.argv, stdin: built.stdin)
+            let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
             lastRun = result.ok ? "Done — its words are in the Log." : "It stopped (exit \(result.status)) — its words are in the Log."
             if screen.notifies { Notify.fromRoutines(result, tool: tool) }
             records.refresh()

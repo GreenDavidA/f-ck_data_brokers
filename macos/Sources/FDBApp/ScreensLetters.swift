@@ -4,9 +4,6 @@
 import Foundation
 
 enum LetterScreens {
-    static let group = ScreenGroup(
-        id: "letters", name: "Letters & sending", systemImage: "paperplane",
-        screens: [letters, forms, optoutAll, blankOptout, recordSent, control, chase, send, auto])
 
     static let letters = Screen(
         id: "letters", title: "Write letters",
@@ -70,7 +67,7 @@ enum LetterScreens {
         fields: [
             Field(id: "preview", label: "Preview only: nothing saved or sent", kind: .toggle),
             Field(id: "everyone", label: "Also include sellers of work contacts", kind: .toggle),
-            Field(id: "answers", label: "Answers, one per line", kind: .area, def: "S"),
+            Field(id: "answers", label: "Answers, one per line", kind: .area, def: ""),  // D12: empty, not S
         ],
         build: { v, _ in
             var argv = ["optout-all"]

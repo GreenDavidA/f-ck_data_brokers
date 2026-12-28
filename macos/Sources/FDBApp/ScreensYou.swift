@@ -5,9 +5,6 @@
 import Foundation
 
 enum YouScreens {
-    static let group = ScreenGroup(
-        id: "you", name: "You & Mail", systemImage: "person.crop.circle",
-        screens: [profile, mailbox, simplelogin, language, business, registered, leakCheck, update])
 
     static let profile = Screen(
         id: "setup-profile", title: "Your details",
@@ -25,9 +22,8 @@ enum YouScreens {
             Field(id: "country", label: "Country or territory", kind: .text),
             Field(id: "city", label: "Town, city or locality", kind: .text),
             Field(id: "region", label: "State, province or region", kind: .text),
-            Field(id: "place", label: "Location for your request", kind: .text,
-                  placeholder: "california, oregon, eu, uk … blank keeps the current",
-                  help: "One of the tool's place keys, or blank to keep what is saved. Run setup at a terminal to see the whole numbered list."),
+            Field(id: "place", label: "Location for your request", kind: .choice(Places.options),
+                  help: "One of the tool's place keys (D4), or blank to keep what is saved."),
         ],
         build: { v, _ in
             var answers = [v.v("name"), v.v("email"), v.v("email2")]
@@ -88,7 +84,8 @@ enum YouScreens {
                 return "With Remember, the tool needs the SMTP password."
             }
             return nil
-        })
+        },
+        requiresProfile: true)  // D11: the CLI asks for mail settings only once a profile exists (clear excepted)
 
     static let simplelogin = Screen(
         id: "setup-simplelogin", title: "SimpleLogin aliases",

@@ -4,9 +4,6 @@
 import Foundation
 
 enum ReplyScreens {
-    static let group = ScreenGroup(
-        id: "replies", name: "Replies", systemImage: "envelope.open",
-        screens: [inbox, reply, noid, formproblem, checkform, teach, share])
 
     static let inbox = Screen(
         id: "inbox", title: "Check inbox",
@@ -93,9 +90,6 @@ enum ReplyScreens {
 }
 
 enum SeeScreens {
-    static let group = ScreenGroup(
-        id: "see", name: "See where things stand", systemImage: "eye",
-        screens: [list, status, more])
 
     static let list = Screen(
         id: "list", title: "Every request on one line",

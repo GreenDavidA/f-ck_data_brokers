@@ -1,0 +1,54 @@
+// Walkthrough Done criteria (D5): raw facts only, per step. The plist is never a gate.
+
+import XCTest
+@testable import FDBApp
+
+final class WalkthroughTests: XCTestCase {
+
+    private func done(_ step: WalkthroughStep, _ summary: Summary, _ mail: MailFacts = MailFacts()) -> Bool {
+        step.isDone(summary: summary, mail: mail)
+    }
+
+    func test_each_step_is_done_from_raw_facts_only() {
+        var summary = Summary()
+        XCTAssertFalse(done(.details, summary))
+        summary.hasProfile = true
+        XCTAssertFalse(done(.details, summary), "a profile without a valid place is not Done")
+        summary.placeValid = true
+        XCTAssertTrue(done(.details, summary))
+
+        summary.hasList = true
+        XCTAssertTrue(done(.list, summary))
+        summary.hasList = false
+        XCTAssertFalse(done(.list, summary))
+
+        XCTAssertFalse(done(.mailbox, summary))
+        XCTAssertTrue(done(.mailbox, summary, MailFacts(exists: true)))
+        XCTAssertTrue(WalkthroughStep.mailbox.optional)
+
+        XCTAssertFalse(done(.letters, summary))
+        summary.drafts = 1
+        XCTAssertTrue(done(.letters, summary))
+        summary.drafts = 0
+        summary.formsWaiting = 1
+        XCTAssertTrue(done(.letters, summary), "a form sheet counts as having drafts")
+
+        XCTAssertFalse(done(.send, summary))
+        summary.sentCount = 1
+        XCTAssertTrue(done(.send, summary))
+    }
+
+    func test_completion_is_done_or_skipped_and_state_truth_wins() {
+        var summary = Summary()
+        summary.hasProfile = true
+        summary.placeValid = true
+        summary.hasList = true
+        summary.drafts = 1
+        summary.sentCount = 1
+        XCTAssertFalse(Walkthrough.isComplete(summary: summary, mail: MailFacts(), skipped: []),
+                       "mailbox is neither Done nor Skipped")
+        XCTAssertTrue(Walkthrough.isComplete(summary: summary, mail: MailFacts(), skipped: ["mailbox"]))
+        // A Done step needs no skip stamp, and a skip stamp never hides a Done step.
+        XCTAssertTrue(Walkthrough.isComplete(summary: summary, mail: MailFacts(exists: true), skipped: ["mailbox"]))
+    }
+}

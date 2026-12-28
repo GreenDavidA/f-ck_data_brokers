@@ -3,13 +3,6 @@
 
 import SwiftUI
 
-// Every screen in the app, in the order the sidebar shows them. mcp (a server for your AI) and
-// update-list (for the list's maintainer) have no screens: they are not things a person runs daily.
-enum Catalog {
-    static let groups: [ScreenGroup] = [YouScreens.group, BrokerScreens.group, LetterScreens.group, ReplyScreens.group, SeeScreens.group]
-    static var screens: [Screen] { groups.flatMap(\.screens) }
-}
-
 struct ContentView: View {
     @StateObject private var tool: Tool
     @StateObject private var records: Records
@@ -22,43 +15,59 @@ struct ContentView: View {
         _records = StateObject(wrappedValue: Records(config: config))
     }
 
+    private var showWalkthrough: Bool {
+        if config.showWalkthrough { return true }
+        if config.walkthroughDismissed { return false }
+        switch records.load {
+        case .notSetYet: return true
+        case .loaded(let summary): return !summary.hasProfile
+        case .unreadable: return false
+        }
+    }
+
     var body: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                Section("Overview") {
-                    Label("Dashboard", systemImage: "chart.bar").tag("dashboard")
-                }
-                ForEach(Catalog.groups) { group in
-                    Section(group.name) {
-                        ForEach(group.screens) { screen in
-                            Label(screen.title, systemImage: group.systemImage).tag(screen.id)
+        if showWalkthrough {
+            WalkthroughView(tool: tool, records: records, config: config)
+                .frame(minWidth: 860, minHeight: 560)
+                .task { Notify.askPermission() }
+        } else {
+            NavigationSplitView {
+                List(selection: $selection) {
+                    Section("Dashboard") {
+                        Label("Dashboard", systemImage: "chart.bar").tag("dashboard")
+                    }
+                    ForEach(Catalog.groups) { group in
+                        ForEach(group.subgroups) { subgroup in
+                            Section(subgroup.name.isEmpty ? group.name : group.name + " › " + subgroup.name) {
+                                ForEach(subgroup.screens) { screen in
+                                    Label(screen.title, systemImage: group.systemImage).tag(screen.id)
+                                }
+                            }
                         }
                     }
+                    Section("This Mac") {
+                        Label("Schedule", systemImage: "calendar").tag("schedule")
+                        Label("Log", systemImage: "text.alignleft").tag("log")
+                    }
                 }
-                Section("Routines") {
-                    Label("Schedule", systemImage: "calendar").tag("schedule")
-                }
-                Section("History") {
-                    Label("Log", systemImage: "text.alignleft").tag("log")
-                }
+                .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+            } detail: {
+                detail
             }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 250)
-        } detail: {
-            detail
+            .frame(minWidth: 860, minHeight: 560)
+            .task { Notify.askPermission() }
         }
-        .frame(minWidth: 860, minHeight: 560)
-        .task { Notify.askPermission() }
     }
 
     @ViewBuilder
     private var detail: some View {
         switch selection {
         case "dashboard":
-            DashboardView(records: records, config: config)
+            DashboardView(tool: tool, records: records, config: config, navigate: { selection = $0 })
         case "log":
-            LogView(tool: tool)
+            LogView(tool: tool, config: config)
         case "schedule":
-            ScheduleView(tool: tool)
+            ScheduleView(tool: tool, config: config, navigate: { selection = $0 })
         case "":
             Text("Pick something from the list.").foregroundStyle(.secondary).padding()
         default:
@@ -72,8 +81,14 @@ struct ContentView: View {
 }
 
 struct DashboardView: View {
+    @ObservedObject var tool: Tool
     @ObservedObject var records: Records
     @ObservedObject var config: Config
+    let navigate: (String) -> Void
+
+    private var mail: MailFacts { MailFacts.load(fromPath: config.mailFile) }
+    private var scheduleInstalled: Bool { ScheduleFacts.installed(atPath: config.plistFile) }
+    private var schedule: ScheduleFacts? { ScheduleFacts.load(fromPath: config.plistFile) }
 
     var body: some View {
         ScrollView {
@@ -93,30 +108,52 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(summary.name.isEmpty ? "Your requests" : summary.name).font(.title.bold())
                     if !summary.email.isEmpty {
-                        HStack(spacing: 6) {
-                            Text(summary.email).foregroundStyle(.secondary)
+                        Text(summary.email).foregroundStyle(.secondary)
+                    }
+                    if !Walkthrough.isComplete(summary: summary, mail: mail, skipped: WalkthroughSkip.skipped) {
+                        Button("Continue setup") { config.showWalkthrough = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    HStack {
+                        ForEach(DashboardModel.quickActions(mail: mail), id: \.id) { action in
+                            Button(action.title) { runQuick(action.argv) }
+                                .disabled(tool.busy)
                         }
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-                        card("Requests", String(summary.total))
-                        card("Written, not sent", String(summary.drafts))
-                        card("Sent, waiting", String(summary.waiting))
-                        card("Overdue", String(summary.overdue), summary.overdue > 0 ? .red : nil)
-                        card("They say finished", String(summary.finished))
-                        card("Refused or bounced", String(summary.troubled), summary.troubled > 0 ? .orange : nil)
-                        card("Answers queued", String(summary.mailWaiting))
-                        card("Brokers on the list", String(summary.brokers))
+                    let widgets = DashboardModel.widgets(summary: summary, mail: mail,
+                                                         scheduleInstalled: scheduleInstalled, schedule: schedule)
+                    if DashboardModel.isAllQuiet(widgets: widgets, scheduleInstalled: scheduleInstalled) {
+                        Text(DashboardModel.allQuietText(summary: summary, schedule: schedule))
+                            .font(.title3)
                     }
-                    if summary.unreadNotices > 0 {
-                        Label("\(summary.unreadNotices) notice(s) kept for you when a scheduled run stopped partway — run \"inbox\" to see them.", systemImage: "exclamationmark.bubble")
-                            .foregroundStyle(.orange)
-                    }
-                    if !summary.byState.isEmpty {
-                        Text("By state").font(.headline)
-                        ForEach(summary.byState.sorted { $0.value > $1.value }, id: \.key) { state, count in
-                            HStack { Text(state); Spacer(); Text(String(count)).foregroundStyle(.secondary) }
+                    ForEach(widgets) { widget in
+                        Button(action: { navigate(widget.destination) }) {
+                            HStack {
+                                Image(systemName: widget.systemImage)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(widget.title).font(.headline)
+                                    Text(widget.detail).font(.callout).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
                         }
+                        .buttonStyle(.plain)
                     }
+                    Text("By state").font(.headline)
+                    ForEach(DashboardModel.toplineChips(summary: summary), id: \.phrase) { chip in
+                        HStack { Text(chip.phrase); Spacer(); Text(String(chip.count)).foregroundStyle(.secondary) }
+                    }
+                    HStack(spacing: 8) {
+                        stanceChip("Work contacts: \(summary.business ? "written to" : "not written to")", "business")
+                        stanceChip("Registry only: \(summary.registered ? "on" : "off")", "registered")
+                        stanceChip("App platforms: \(summary.avoidApps ? "excluded" : "named only")", "apps")
+                        Text("\(summary.brokers) brokers on the list").foregroundStyle(.secondary)
+                    }
+                    Text(DashboardModel.footer).font(.caption).foregroundStyle(.secondary)
                     Text("Read " + records.lastRead.formatted(date: .omitted, time: .standard) + " — refreshed every 5 seconds from state.json.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -125,32 +162,58 @@ struct DashboardView: View {
         .padding()
     }
 
-    private func card(_ title: String, _ value: String, _ tint: Color? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title.bold()).foregroundStyle(tint ?? .primary)
-            Text(title).font(.caption).foregroundStyle(.secondary)
+    private func stanceChip(_ label: String, _ destination: String) -> some View {
+        Button(label) { navigate(destination) }.buttonStyle(.bordered)
+    }
+
+    private func runQuick(_ argv: [String]) {
+        Task {
+            let result = await tool.run(argv)
+            Notify.fromRoutines(result, tool: tool)
+            records.refresh()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
 struct ScheduleView: View {
     @ObservedObject var tool: Tool
-    @State private var at = "09:00"
+    @ObservedObject var config: Config
+    let navigate: (String) -> Void
+
+    @State private var atDate = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
     @State private var every = 0
     @State private var sendMail = true
     @State private var readInbox = true
+    @State private var limit = 20
     @State private var lastStatus = ""
+    @State private var current: ScheduleFacts? = nil
+    @State private var currentMissing = false
 
     var body: some View {
         Form {
+            Section("Current") {
+                if currentMissing {
+                    Text("Installed, but the plist cannot be read. Run install again.")
+                } else if let current {
+                    Text(current.dailyAt.map { "Daily at \($0)" } ?? (current.everyHours.map { "Every \($0) hour(s)" } ?? "Installed"))
+                    Text("Flags: \(current.send ? "--send " : "")\(current.inbox ? "--inbox " : "")"
+                        + (current.limit.map { "--limit \($0)" } ?? ""))
+                } else {
+                    Text("Nothing is scheduled.")
+                }
+            }
             Section("The Mac's own schedule (launchd)") {
-                TextField("Daily at (HH:MM)", text: $at)
+                DatePicker("Daily at", selection: $atDate, displayedComponents: .hourAndMinute)
+                    .disabled(every > 0)
                 Stepper("Or every \(every) hours (0 = daily)", value: $every, in: 0...720)
                 Toggle("Each run also sends", isOn: $sendMail)
+                Text("Sending on schedule needs a remembered mailbox password (launchd carries no environment). "
+                    + "Set it on the Mailbox screen with Remember.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Each run also reads the inbox", isOn: $readInbox)
+                Text("Reading the inbox needs a configured mailbox. Set it on the Mailbox screen.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Stepper("New letters each run: \(limit) (0–200)", value: $limit, in: 0...200)
                 HStack {
                     Button("Install") { Task { await install() } }
                     Button("Status") { Task { await status() } }
@@ -167,14 +230,23 @@ struct ScheduleView: View {
         }
         .formStyle(.grouped)
         .padding()
+        .onAppear(perform: refreshCurrent)
+    }
+
+    private var atString: String {
+        let components = Calendar.current.dateComponents([.hour, .minute], from: atDate)
+        return String(format: "%02d:%02d", components.hour ?? 9, components.minute ?? 0)
+    }
+
+    private func refreshCurrent() {
+        currentMissing = ScheduleFacts.installed(atPath: config.plistFile) && ScheduleFacts.load(fromPath: config.plistFile) == nil
+        current = ScheduleFacts.load(fromPath: config.plistFile)
     }
 
     private func install() async {
-        var arguments = ["schedule", "install"]
-        if every > 0 { arguments += ["--every", String(every)] } else { arguments += ["--at", at] }
-        if sendMail { arguments.append("--send") }
-        if readInbox { arguments.append("--inbox") }
-        lastStatus = text(await tool.run(arguments))
+        lastStatus = text(await tool.run(ScheduleFacts.installArguments(at: atString, every: every,
+                                                                        send: sendMail, inbox: readInbox, limit: limit)))
+        refreshCurrent()
     }
 
     private func status() async {
@@ -187,6 +259,7 @@ struct ScheduleView: View {
 
     private func remove() async {
         lastStatus = text(await tool.run(["schedule", "remove"]))
+        refreshCurrent()
     }
 
     private func text(_ result: ToolResult) -> String {
@@ -196,22 +269,36 @@ struct ScheduleView: View {
 
 struct LogView: View {
     @ObservedObject var tool: Tool
+    @ObservedObject var config: Config
+    @State private var scheduledLines: [String] = []
 
     var body: some View {
-        ScrollViewReader { proxy in
+        VStack(alignment: .leading, spacing: 12) {
+            Text("App-driven runs").font(.headline)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(tool.logLines.enumerated()), id: \.offset) { index, line in
-                        Text(line).font(.system(.caption, design: .monospaced)).id(index)
+                    ForEach(Array(tool.logLines.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.system(.caption, design: .monospaced))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .onChange(of: tool.logLines.count) {
-                if let last = tool.logLines.indices.last { proxy.scrollTo(last, anchor: UnitPoint.bottom) }
+            Divider()
+            HStack {
+                Text("Scheduled runs (auto.log, as launchd wrote it — read-only)").font(.headline)
+                Button("Refresh") { scheduledLines = AppLog.readTail(config.autoLogFile) }
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(scheduledLines.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.system(.caption, design: .monospaced))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding()
+        .onAppear { scheduledLines = AppLog.readTail(config.autoLogFile) }
     }
 }
 
@@ -222,7 +309,7 @@ struct SettingsView: View {
         Form {
             Section("Where the tool lives") {
                 TextField("Repository folder", text: $config.repoPath, prompt: Text("~/Code/f-ck_data_brokers"))
-                Text("The checkout with fuck_data_brokers.py in it. When empty, the installed package is used instead.")
+                Text("The checkout with fuck_data_brokers.py in it. When empty, the copy bundled in the app is used instead.")
                     .font(.caption).foregroundStyle(.secondary)
                 TextField("Python", text: $config.pythonPath, prompt: Text("/usr/bin/python3"))
                 Text("Any Python 3.8 or newer. The tool needs no packages.")
@@ -231,6 +318,14 @@ struct SettingsView: View {
             Section("Where your records live") {
                 TextField("FDB_HOME", text: $config.fdbHome, prompt: Text("(empty = ~/.fuck_data_brokers)"))
                 Text("The folder with state.json and the outbox. Must match what the CLI and the schedule use.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Getting started") {
+                Button("Run setup again") {
+                    WalkthroughSkip.clearAll()
+                    config.showWalkthrough = true
+                }
+                Text("Reopens the walkthrough. Skipped steps are forgotten; steps already done in state.json stay done.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

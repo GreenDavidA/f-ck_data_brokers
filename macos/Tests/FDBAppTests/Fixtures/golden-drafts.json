@@ -1,0 +1,60 @@
+{
+ "profile": {
+  "name": "Avery Exampleton",
+  "email": "avery@example.com",
+  "city": "",
+  "region": "",
+  "country": "",
+  "place": "oregon"
+ },
+ "brokers": {
+  "me-f7368cbc": {
+   "name": "Test Broker One",
+   "email": "test1@example.com",
+   "website": "",
+   "rights_url": "",
+   "source": "added by you"
+  },
+  "me-a439316a": {
+   "name": "Test Broker Two",
+   "email": "test2@example.com",
+   "website": "",
+   "rights_url": "",
+   "source": "added by you"
+  }
+ },
+ "requests": {
+  "req-f2203aa2": {
+   "ref": "req-f2203aa2",
+   "broker": "me-f7368cbc",
+   "law": "ocpa",
+   "state": "draft",
+   "subject": "Oregon Consumer Privacy Act deletion and opt-out request (ORS 646A.574) from Avery Exampleton [req-f2203aa2]",
+   "body": "To the privacy contact at Test Broker One,\n\nI am Avery Exampleton. This is my own request about my own personal information.\n\nI am a resident of Oregon and a \"consumer\" under the Oregon Consumer Privacy Act, ORS 646A.570 to 646A.589. Under ORS 646A.574(1)(c) I require you to delete personal data about me, including personal data I provided to you, personal data you obtained from another source and derived data. Under ORS 646A.574(1)(d) I opt out of your processing of my personal data for targeted advertising, selling the personal data, and profiling me in furtherance of decisions that produce legal effects or effects of similar significance. Under ORS 646A.574(1)(a)(A) I also ask you to confirm whether you are processing or have processed my personal data and the categories of personal data concerned. ORS 646A.576(5)(a) requires you to respond not later than 45 days after receiving this request, and ORS 646A.576(5)(c) requires you to provide the information I request once during any 12-month period without charge. If you decline to take action on any part of it, ORS 646A.576(5)(b) requires you to tell me, not later than 45 days after receiving this request, the justification for not taking action and instructions for appealing your decision. ORS 646A.576(5)(e) requires you to comply with my opt-out without requiring authentication, so whatever else you decide, stop selling my personal data and processing it for targeted advertising and profiling now. A controller that obtained my data from a source other than me complies with this deletion request, under ORS 646A.576(7), if it deletes the data but retains only a record of this request and a minimal amount of data necessary to ensure that my personal data remains deleted, and uses it for nothing else, or opts me out of the processing of my personal data for any purpose the Act does not exempt. The Act applies to a person that controls or processes the personal data of 25,000 or more consumers while deriving 25 percent or more of its annual gross revenue from selling personal data (ORS 646A.572(1)(a)(B)).\n\nThis request covers all records you hold about me, not just a single listing. Please locate only records matching me and the details below; do not affect people who share my name. Delete matching personal information, opt me out of its sale or sharing, and keep only the minimum suppression record needed to prevent re-listing. If you hold no matching record, please confirm that.\n\nDetails, provided only so that you can locate my records:\n  Full legal name: Avery Exampleton\n  Email address: avery@example.com\n\nPlease reply to this address with confirmation of the action taken and the date it was completed, or the specific reason any part of this request is declined. Please do not use these details for any purpose other than processing this request.\n\nReference req-f2203aa2.\n\nAvery Exampleton",
+   "sent_at": 0,
+   "due_at": 0,
+   "answers": [],
+   "draft": "/private/var/folders/wb/n__0m3ns6vd0d99d2kl4j55r0000gn/T/tmp.7pzh3aqOq2/outbox/req-f2203aa2-request.eml",
+   "log": [
+    "2026-12-28  Letter written."
+   ]
+  },
+  "req-1796fd02": {
+   "ref": "req-1796fd02",
+   "broker": "me-a439316a",
+   "law": "ocpa",
+   "state": "draft",
+   "subject": "Oregon Consumer Privacy Act deletion and opt-out request (ORS 646A.574) from Avery Exampleton [req-1796fd02]",
+   "body": "To the privacy contact at Test Broker Two,\n\nI am Avery Exampleton. This is my own request about my own personal information.\n\nI am a resident of Oregon and a \"consumer\" under the Oregon Consumer Privacy Act, ORS 646A.570 to 646A.589. Under ORS 646A.574(1)(c) I require you to delete personal data about me, including personal data I provided to you, personal data you obtained from another source and derived data. Under ORS 646A.574(1)(d) I opt out of your processing of my personal data for targeted advertising, selling the personal data, and profiling me in furtherance of decisions that produce legal effects or effects of similar significance. Under ORS 646A.574(1)(a)(A) I also ask you to confirm whether you are processing or have processed my personal data and the categories of personal data concerned. ORS 646A.576(5)(a) requires you to respond not later than 45 days after receiving this request, and ORS 646A.576(5)(c) requires you to provide the information I request once during any 12-month period without charge. If you decline to take action on any part of it, ORS 646A.576(5)(b) requires you to tell me, not later than 45 days after receiving this request, the justification for not taking action and instructions for appealing your decision. ORS 646A.576(5)(e) requires you to comply with my opt-out without requiring authentication, so whatever else you decide, stop selling my personal data and processing it for targeted advertising and profiling now. A controller that obtained my data from a source other than me complies with this deletion request, under ORS 646A.576(7), if it deletes the data but retains only a record of this request and a minimal amount of data necessary to ensure that my personal data remains deleted, and uses it for nothing else, or opts me out of the processing of my personal data for any purpose the Act does not exempt. The Act applies to a person that controls or processes the personal data of 25,000 or more consumers while deriving 25 percent or more of its annual gross revenue from selling personal data (ORS 646A.572(1)(a)(B)).\n\nThis request covers all records you hold about me, not just a single listing. Please locate only records matching me and the details below; do not affect people who share my name. Delete matching personal information, opt me out of its sale or sharing, and keep only the minimum suppression record needed to prevent re-listing. If you hold no matching record, please confirm that.\n\nDetails, provided only so that you can locate my records:\n  Full legal name: Avery Exampleton\n  Email address: avery@example.com\n\nPlease reply to this address with confirmation of the action taken and the date it was completed, or the specific reason any part of this request is declined. Please do not use these details for any purpose other than processing this request.\n\nReference req-1796fd02.\n\nAvery Exampleton",
+   "sent_at": 0,
+   "due_at": 0,
+   "answers": [],
+   "draft": "/private/var/folders/wb/n__0m3ns6vd0d99d2kl4j55r0000gn/T/tmp.7pzh3aqOq2/outbox/req-1796fd02-request.eml",
+   "log": [
+    "2026-12-28  Letter written."
+   ]
+  }
+ },
+ "mail": [],
+ "letters_warning_accepted": true
+}

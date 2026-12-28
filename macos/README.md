@@ -18,67 +18,48 @@ The app knows two things from `state.json` that change which prompts a command a
 - whether a **profile** exists yet — the regional batch (`optout-all`) only asks "where do you live" without one.
 
 Dashboards read `state.json` directly (defensively); every action is a CLI subprocess. The app has no write path
-to the records — the only thing it persists is its own settings (UserDefaults).
+to the records — it persists only its own settings (UserDefaults), walkthrough skip stamps (UserDefaults),
+and its own run log `fdb-app.log` beside `auto.log` (timestamped, capped at 5,000 lines, mode `0o600`,
+secret field values redacted; mirrored to `os.log`).
 
 ## The screens
 
-**You & Mail**
-| Screen | Command | Notes |
-|---|---|---|
-| Your details | `setup` | The interview as fields; `-` clears, blank keeps. Place takes a key like `california`. |
-| Mailbox | `setup --mail …` | SMTP/IMAP host, security, users, CA; Remember → Keychain (what schedules use); graph/gmail pipe the client ID, then sign-in finishes in a browser. iCloud: app-specific password from appleid.apple.com. |
-| SimpleLogin aliases | `setup --simplelogin …` | auto / a specific ID / off |
-| Letter language | `setup --language …` | en / de |
-| Work contacts | `business` | blank shows the current setting |
-| Registry brokers only | `registered` | blank shows the current setting |
-| Leak check | `password` | secret field; blank skips |
-| Update check | `update` | changes nothing |
+First launch (no profile in `state.json`) opens the walkthrough instead of the sidebar: Your details,
+Download the list, Mailbox (optional), First letters, Send — Done from raw `state.json` / `mail.json`
+facts, Next on an unfinished step records an app-side skip. Re-entry is the Dashboard's "Continue setup"
+banner and Settings → "Run setup again".
 
-**Broker list**
-| Screen | Command |
-|---|---|
-| Download the list | `brokers` |
-| Add a broker by hand | `add` |
-| Find brokers | `find` (name, type, registry, opt-out way) |
-| Types of company | `types` |
-| Correct a broker | `fix` (email, page, undo) |
-| App platforms | `apps` (view / off / on) |
-| Phone company | `telecom` (carrier, number, drop) |
-| Skip brokers | `skip` (text or ref, undo) |
+The sidebar follows the CLI menu's page names, in journey order. All 35 screens (33 commands; `setup` is
+four screens), in `Navigation.swift`:
 
-**Letters & sending**
-| Screen | Command | Notes |
-|---|---|---|
-| Write letters | `letters` | limit, type, match, registry, everything, own phone (HK/TW), and the one-time warning answered inline |
-| Forms | `forms` | brokers without email; limit 0 shows waiting forms |
-| Review & send a regional batch | `optout-all` | preview / everyone, plus an answers box for its review questions (S / D / cancel) |
-| Blank opt-out template | `optout` | region, language, kind; template appears in the Log to copy |
-| Record sent by hand | `sent` | refs, `all`, or `REF:LABEL` |
-| Browser or device control | `control` | |
-| Chase the late ones | `chase` | reminders and complaint routes |
-| Send what is waiting | `send` | `--json` for summary + notifications |
-| The whole routine | `auto` | `--json`; notifies on replies/refusals |
+**Get started** — Your details (`setup`; place is a picker over the embedded `laws.PLACES` keys),
+Mailbox (`setup --mail …`; refuses before a profile, `clear` excepted; Remember → Keychain),
+Download the list (`brokers`), Write letters (`letters`; one-time warning answered inline),
+Send what is waiting (`send`; `--json`, and the warning shows as a banner only),
+Record sent by hand (`sent`), Review & send a regional batch (`optout-all`; answers box starts empty).
 
-**Replies**
-| Screen | Command | Notes |
-|---|---|---|
-| Check inbox | `inbox` | `--json`; notifies on new replies |
-| Answer a reply | `reply` | paste until a lone dot, or give a file; supplies the reference if the reply lacks it |
-| Carry on without ID | `noid` | |
-| A form went wrong | `formproblem` | broken / details / retry |
-| Check a form's fields | `checkform` | |
-| Teach a misread | `teach` | |
-| Share your rules | `share` | |
+**Manage requests** — Check inbox (`inbox`), Answer a reply (`reply`; paste until a lone dot, or a file),
+Forms for brokers without email (`forms`), Chase the late ones (`chase`), A form went wrong
+(`formproblem`), Check a form's fields (`checkform`), Carry on without ID (`noid`), The whole routine
+(`auto`).
 
-**See where things stand**
-| Screen | Command |
-|---|---|
-| Every request on one line | `list` (filter, page, hide, html, note the broker's number) |
-| Status | `status` (raw answer, JSON or words) |
-| More privacy steps | `more` |
+**More tools › Your setup** — SimpleLogin aliases, Letter language, Work contacts, Registry brokers
+only, Leak check, Update check. **› Broker tools** — Add a broker by hand, Find brokers, Types of
+company, Correct a broker, Skip brokers, Phone company, App platforms, Browser or device control.
+**› Letter helpers** — Blank opt-out template. **› See & share** — Status, Teach a misread, Share your
+rules, Every request on one line, More privacy steps.
 
-**Routines** — the Schedule panel installs, shows, runs now and removes the LaunchAgent through `schedule`.
-**Overview** — the Dashboard (reads `state.json` every 5 seconds) and the Log (every run, as typed).
+**This Mac** — Schedule (raw plist "Current" card, DatePicker, `--limit` 0–200 always passed; "Run now"
+is `schedule run`) and Log (two sections: app-driven runs from `fdb-app.log`, scheduled runs as a raw,
+never-parsed tail of `auto.log`).
+
+**Dashboard** — reads `state.json` every 5 seconds: topline state-phrase chips and stance chips, an
+action stack of widgets over raw facts (warning gate, held addresses, set-aside replies, chase, send
+queue, forms, bounced, scheduling and mailbox gaps, no list), quick actions running bare
+`auto --json` / `inbox --json` (the latter once `mail.json` exists), the "All quiet" line only when the
+stack is empty and a plist exists, and the CLI's footer note. Decoder counts mirror
+`tracker.waiting_for_reply` / `records.forms_waiting` / `tracker.request_states`; `regions.allowed`
+is not re-derived — a documented limitation.
 
 Deliberately absent: `mcp` (a server for your AI, not a daily action) and `update-list` (the list maintainer's
 tool). Everything else has a screen.
@@ -88,7 +69,8 @@ tool). Everything else has a screen.
 Needs the Xcode command-line tools (or Xcode). From this folder:
 
 ```
-./build.sh        # builds and bundles build/FDB.app, signed ad-hoc
+./build.sh        # builds and bundles build/FDB.app, signed ad-hoc, with the tool in
+                  # Contents/Resources/fdb/ so it runs without a checkout
 open build/FDB.app
 ```
 

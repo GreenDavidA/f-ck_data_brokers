@@ -3,9 +3,6 @@
 import Foundation
 
 enum BrokerScreens {
-    static let group = ScreenGroup(
-        id: "brokers", name: "Broker list", systemImage: "list.bullet.rectangle",
-        screens: [importList, add, find, types, fix, apps, telecom, skip])
 
     static let importList = Screen(
         id: "brokers-import", title: "Download the list",

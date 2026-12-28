@@ -136,8 +136,8 @@ No App Store — the $99 developer account is not part of this. Instead:
 | Parity floor | All person-facing commands screened; `mcp` and `update-list` are named exceptions above; guarded by the drift check |
 | Native scheduling | Done — `schedule` installs a LaunchAgent behind `auto` |
 | Notifications | App-driven `--json` runs notify; scheduled runs are pull-based by design (widgets + `auto.log` tail) — subscriptions deferred by choice |
-| Visibility | Counts and state shown today; the action-oriented dashboard is agreed — see the Design record; per-screen review pending |
-| User flows & structure | Walkthrough, navigation treeview, action-layer dashboard, two-source Log view, and two-layer run logging agreed 2026-12-27; no code written for them yet — per-screen reviews are next |
+| Visibility | Counts and state shown today; the action-oriented dashboard is agreed — see the Design record; build started 2026-12-28 under decisions D1–D12 below |
+| User flows & structure | Walkthrough, navigation treeview, action-layer dashboard, two-source Log view, and two-layer run logging agreed 2026-12-27; decisions D1–D12 approved 2026-12-28 and the build is under way (decoder corrections, navigation regrouping, walkthrough, dashboard action layer, two-layer logging, Schedule upgrades, prerequisites) |
 | Interface seam | `contract/commands.json` — generated from the CLI's own source, policed at both ends by the test suites; screens stay hand-designed against it. `Screen.build → Run → Tool` unchanged |
 | Packaging Action | Standard steps; on demand (`workflow_dispatch`) while the macOS runner pool is under capacity — push trigger paused |
 | Mailbox setup | Pending on the owner: app-specific password → `setup --mail smtp --remember` → `schedule install` |
@@ -298,6 +298,65 @@ not all `me-` hand-adds; `mail.json` remember=true for scheduled sending
 (launchd carries no environment); the plist's flags match the chosen
 automation; "can I write letters" is verified by having drafts — eligibility
 is CLI judgment and is never re-derived.
+
+**Build decisions D1–D12 (approved 2026-12-28, as recommended).** The
+structure phase above is now being built. The points the plan session left
+to decide, settled:
+
+- **D1 — Bundled tool.** `build.sh` (and the CI bundle step) copies the
+  launcher and `src/` into `Contents/Resources/fdb/`, and `Config.program`
+  falls back to that copy when no repository folder is configured. The
+  checkout stays the development override.
+- **D2 — Send warning is a banner only.** The warning's words show as a
+  banner on the Send screen and as the dashboard's warning-gate widget;
+  there is no confirmation dialog and no extra app field. The CLI still
+  decides (a piped run holds first letters until the warning is answered
+  once at a terminal).
+- **D3 — Overdue excludes `skip` and `left_out`.** Overdue counts
+  `waiting_for_reply` requests past `due_at` whose broker is neither in
+  `state.skip` nor `left_out`. `regions.allowed` is CLI judgment and is
+  *not* re-derived: the app's counts can differ from `status()` for a
+  request outside current regional coverage. Documented limitation,
+  same as the regional-coverage overlay on the topline.
+- **D4 — Place keys are embedded.** `Places.swift` embeds the
+  `laws.PLACES` keys as checked against the CLI source: **76 keys** (the
+  plan's "85" was a miscount; a Python guard test compares the embedded
+  list with `laws.PLACES` so a future upstream addition fails loudly
+  instead of silently staling the picker). The Your details place field
+  is a picker over these keys.
+- **D5 — Walkthrough Done criteria, plist not a gate.** A step is Done
+  from raw facts only: details — a profile whose `place` is a valid
+  PLACES key; broker list — brokers loaded and not all `me-` hand-adds;
+  mailbox (optional) — `mail.json` exists; first letters — a draft or
+  form sheet exists; send — a request has `sent_at`. Skipped steps are
+  stamped in app-side storage and `state.json` truth wins over a skip.
+  Having a LaunchAgent plist is *not* a walkthrough gate.
+- **D6 — All-quiet is narrow.** The "All quiet" line appears only when
+  the widget stack is empty *and* a LaunchAgent plist exists.
+- **D7 — Schedule `--limit` always passed.** Schedule install always
+  passes `--limit`, clamped to 0–200, default 20.
+- **D8 — `fdb-app.log` bound and private.** The app's run log is capped
+  at 5,000 lines and written with mode `0o600` beside `auto.log`.
+- **D9 — Held means queued mail joining unseen brokers.** Held counts
+  `mail` items whose request's broker has `unseen` set — the queued-mail
+  join only, not draft requests.
+- **D10 — Quick actions are bare.** "Run a round now" runs bare
+  `auto --json` and "Check inbox now" bare `inbox --json`, the latter
+  only once `mail.json` exists. No toggles, no confirm dialog (direct-run
+  rule: draft-writing / read-only).
+- **D11 — Mailbox refuses before a profile.** The Mailbox screen refuses
+  to run before a profile exists (`setup --mail clear` excepted, as the
+  CLI allows it); the refusal names Your details as the first step.
+- **D12 — `optout-all` default is empty.** The answers box starts empty,
+  not `S`: sending a regional batch is a conscious choice, not a default.
+
+Phases: (1) this record, (2) the build — decoder corrections with
+fixtures, navigation regrouping, walkthrough, dashboard action layer,
+two-layer logging, Schedule upgrades, prerequisites, (3) `python3 -m
+unittest` + `swift test` + `swift build -c release` all green, (4)
+`build.sh` → `/Applications`, sandboxed smoke test, commit on `personal`
+only. Supplemental files only — never upstream Python, never push to
+`main`, no upstream actions.
 
 ## Open questions
 
