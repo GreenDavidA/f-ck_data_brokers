@@ -462,6 +462,12 @@ Yes, if you can send from that address and receive replies there. A new alias ca
 
 [Apple’s Hide My Email](https://support.apple.com/en-ca/guide/iphone/iphf277f837e/ios) can forward replies. Check the **From** field when sending manually. For automatic sending, use a mailbox that lets the tool send from the address you chose over SMTP. Forwarding alone is not enough.
 
+### I use a different address for every account. Do I have to list them all?
+
+Not if they are all at a domain only you use. Give at least one address at it, then enter the domain in setup under **A domain only you use**. Letters then also ask for records under any other address ending in it, such as `shop@example.com` or `name+shop@example.com`, without listing those addresses. The letter does name the domain.
+
+Leave it blank if anyone else has an address there, such as family, colleagues or other customers of your mail provider. It cannot be the domain of a first address you made only for these requests, or your catch-all domain. Some brokers can only search for exact addresses, so still list the ones they are most likely to have. Letters in German, and the special letters for mainland China, Hong Kong, Macao and Taiwan, do not use this setting.
+
 ### Am I handing my details to brokers who never heard of me?
 
 Sometimes, yes. That is the honest trade-off, and you should make it with your eyes open.
