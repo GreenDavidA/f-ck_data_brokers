@@ -5,15 +5,21 @@
 # depends on nothing bespoke. macos/build.sh does the same job in one command
 # for local debugging; CI deliberately does not call it.
 #
-# This is the only workflow on this private mirror: upstream's six were removed
-# (see the commit on main) so that enabling Actions cannot spend the monthly
-# macOS-minute allowance on their hourly jobs. The app is ad-hoc signed, so it
-# runs on the owner's Mac after a one-time right-click > Open (or
-# `xattr -dr com.apple.quarantine`); it is never notarized or shipped anywhere.
+# This is the fork's only registered workflow: upstream's six files sit on the
+# fork's main (kept identical to upstream so the Sync-fork button never
+# conflicts) but are not registered on the fork, and personal carries only
+# this file. The app is ad-hoc signed, so it runs on the owner's Mac after a
+# one-time right-click > Open (or `xattr -dr com.apple.quarantine`); it is
+# never notarized or shipped anywhere.
 name: package-app
+# The push trigger is paused while GitHub's macOS runner pool is under capacity:
+# hosted macOS jobs queue ~15 minutes, then cancel without ever getting a
+# runner (actions/runner#4833; GitHub staff plan more capacity in January,
+# normal over Jan–Feb 2027). Until then a push trigger only produces failed
+# runs. Build on demand instead — Actions tab > package-app > Run workflow, or:
+#   gh workflow run package-app.yml -R GreenDavidA/f-ck_data_brokers --ref personal
+# Re-add `push: branches: [personal]` once runs reliably acquire a runner.
 on:
-  push:
-    branches: [personal]
   workflow_dispatch:
 
 permissions:

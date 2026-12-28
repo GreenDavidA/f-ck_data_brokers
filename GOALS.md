@@ -75,11 +75,15 @@ notifications are deferred — there are more fundamental issues to solve first
 
 No App Store — the $99 developer account is not part of this. Instead:
 
-- A GitHub Action (`.github/workflows/package-app.yml`) builds `FDB.app` on every
-  push to `personal`, runs the mapping tests first, and uploads a zip as an
-  artifact (90-day retention). Install on a laptop: download the artifact, unzip,
-  drag to Applications, and open once with right-click > Open (the build is
-  ad-hoc signed, so Gatekeeper asks the first time).
+- A GitHub Action (`.github/workflows/package-app.yml`) builds `FDB.app`, runs
+  the mapping tests first, and uploads a zip as an artifact (90-day retention).
+  Its push trigger is **paused** while GitHub's macOS runner pool is under
+  capacity — jobs queue ~15 minutes, then cancel without a runner
+  (actions/runner#4833; GitHub plans more capacity in January) — so the
+  workflow now runs on demand (`workflow_dispatch`). Re-add the push trigger
+  once runs reliably acquire a runner. Install on a laptop: download the
+  artifact, unzip, drag to Applications, and open once with right-click > Open
+  (the build is ad-hoc signed, so Gatekeeper asks the first time).
 - The fork is public, so Actions minutes are free and unlimited — the old
   quota worry is gone. Upstream's six workflow files still sit on the fork's
   `main`, kept there so `main` stays identical to upstream and the Sync-fork
@@ -110,7 +114,7 @@ No App Store — the $99 developer account is not part of this. Instead:
 | Notifications | Schedule-run notifications done; event subscriptions parked until the contract layer lands |
 | Visibility | Dashboard shows counts and state; deeper views parked until the contract layer lands |
 | Interface seam | `contract/commands.json` — generated from the CLI's own source, policed at both ends by the test suites; screens stay hand-designed against it. `Screen.build → Run → Tool` unchanged |
-| Packaging Action | Standard steps; runs on every push to `personal`; first run on the fork in flight |
+| Packaging Action | Standard steps; on demand (`workflow_dispatch`) while the macOS runner pool is under capacity — push trigger paused |
 | Mailbox setup | Pending on the owner: app-specific password → `setup --mail smtp --remember` → `schedule install` |
 
 ## Open questions
