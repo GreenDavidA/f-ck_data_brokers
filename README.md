@@ -440,6 +440,8 @@ Pick where you live in setup. The tool uses that choice to select local brokers 
 
 **In Austria?** Choose Austria for the EU broker list and the English GDPR letter. The [DSB explains how to file a complaint in German](https://dsb.gv.at/eingabe-an-die-dsb/beschwerde). For personally addressed advertising mail, `more` explains who receives your details if you join the [WKO Robinsonliste](https://www.wko.at/robinsonliste).
 
+**In the Netherlands?** Choose Netherlands for the EU broker list and the English GDPR letter. The AP explains how to file a complaint [in Dutch](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap) and [in English](https://www.autoriteitpersoonsgegevens.nl/en/submitting-a-tip-off-or-a-complaint-to-the-ap). For unsolicited addressed advertising mail, `more` explains who receives your details if you register with [Postfilter](https://postfilter.nl/over-postfilter).
+
 **Letters in German.** If you live in the EEA or Austria, run `python fuck_data_brokers.py setup --language de`. First letters to brokers marked as German-speaking then use the [reviewed German text](docs/german-letter-review.md), and unsent ones are written again. Every other broker still gets English, and so do reminders, answers and forms for now. Most replies in German come back as `unclear`, so read those yourself. `setup --language en` switches back.
 
 **In Türkiye?** Choose Türkiye in setup. The letter asks the broker to erase or destroy your data under Articles 7 and 11 of [Law No. 6698 (KVKK)](https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law). It also asks whether the broker processes your data and which third parties received it. The request is in Turkish and English.
