@@ -88,6 +88,13 @@ def ending_only(domain: str) -> bool:
     return domain in MORE_ENDINGS or first in ENDINGS and len(rest) == 2
 
 
+def institution(domain: str) -> bool:
+    """A school, university, government or armed force, such as example.edu, example.ac.uk or example.gov.au. Nobody is
+    alone at one, and an address there is often the one a person uses for everything."""
+    *_, before, last = [''] + domain.split('.')
+    return last in ('edu', 'gov', 'mil') or len(last) == 2 and before in ('ac', 'edu', 'gov', 'gob', 'mil') or domain.endswith(('.sch.uk', '.nhs.uk'))
+
+
 def bare_domain(answer: object) -> str:
     return unmarked(str(answer or '')).strip().lower().lstrip('*').lstrip('@')
 
@@ -101,7 +108,7 @@ def own_domain_slip(domain: str, email: object, email2: object = '', reply_only:
         return 'That does not look like a domain, such as example.com.'
     if ending_only(domain):
         return 'Many domains end in ' + domain + '. Enter yours in full, such as example.' + domain + '.'
-    if domain in PROVIDERS:
+    if domain in PROVIDERS or institution(domain):
         return 'Other people have addresses at ' + domain + ' too. Enter only a domain nobody else uses.'
     at = '@' + domain
     if reply_only and unmarked(str(email or '')).strip().lower().endswith(at) or bare_domain(alias_domain) == domain:

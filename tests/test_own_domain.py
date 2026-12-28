@@ -63,6 +63,14 @@ class OwnDomainTests(FdbCase):
             self.refused(ending, 'Many domains end in ' + ending, email='avery@' + ending)
         self.assertLessEqual(inbound.SHARED_MAIL, person.PROVIDERS)
 
+    def test_a_school_or_government_domain_is_refused_even_with_an_address_there(self):
+        for shared in ('example.edu', 'students.example.edu', 'example.ac.uk', 'example.edu.au', 'example.gov', 'example.gov.uk', 'example.gob.mx', 'example.mil', 'example.mil.pl',
+                       'example.sch.uk', 'example.nhs.uk'):
+            self.refused(shared, 'Other people have addresses at ' + shared, email='avery@' + shared)
+        for own in ('example.ac', 'edu.example.com', 'gov.example.org', 'education.example.net', 'example.academy', 'example.co.uk'):
+            self.assertEqual(person.slip('own_domain', own, 'avery@' + own), '', own)
+            self.assertEqual(self.profile(own, email='avery@' + own)['own_domain'], own)
+
     def test_it_is_refused_where_letters_are_sent_from(self):
         # One paragraph would ask for every address there, and the next would say that one of them is not in the records.
         self.refused('example.org', 'Your letters are sent from an address at example.org', reply_only=True, email2='old@example.org')
