@@ -51,9 +51,11 @@ way a person works with this tool, and it is held to four bars:
    features, but it may not fork the tool's meaning — that is what keeps
    upstream refreshes cheap.
 
-**Parked (2026-12-27):** deeper dashboard visibility and subscribable event
-notifications are deferred — there are more fundamental issues to solve first
-(see Open questions). The goals stand; the work waits for the contract layer.
+**Deferred by choice (updated 2026-12-27):** deeper dashboard visibility is
+now being designed — see the Design record below. Push notifications for
+*scheduled* runs stay deferred: scheduled-run awareness is pull-based by
+design (Dashboard widgets + an `auto.log` tail), and the app notifies only
+for its own `--json` runs.
 
 ## How the app is built
 
@@ -104,6 +106,11 @@ No App Store — the $99 developer account is not part of this. Instead:
   exceptions already on the branch — `schedule` and `--json` — had to register
   themselves in `cli.py` and `commands.py`; those are the only files a sync can
   conflict in, and rerere remembers their resolutions.
+- **Consent before outward action.** Never file, comment on, or open a pull
+  request against an upstream issue without the owner's explicit consent for
+  that specific action. Tool-side changes worth proposing are registered —
+  candidates only, nothing filed — in `docs/upstream-contributions.md`; the
+  working rules for that second track live in `AGENTS.md`.
 
 ## Where this stands today
 
@@ -111,11 +118,163 @@ No App Store — the $99 developer account is not part of this. Instead:
 |---|---|
 | Parity floor | All person-facing commands screened; `mcp` and `update-list` are named exceptions above; guarded by the drift check |
 | Native scheduling | Done — `schedule` installs a LaunchAgent behind `auto` |
-| Notifications | Schedule-run notifications done; event subscriptions parked until the contract layer lands |
-| Visibility | Dashboard shows counts and state; deeper views parked until the contract layer lands |
+| Notifications | App-driven `--json` runs notify; scheduled runs are pull-based by design (widgets + `auto.log` tail) — subscriptions deferred by choice |
+| Visibility | Counts and state shown today; the action-oriented dashboard is agreed — see the Design record; per-screen review pending |
 | Interface seam | `contract/commands.json` — generated from the CLI's own source, policed at both ends by the test suites; screens stay hand-designed against it. `Screen.build → Run → Tool` unchanged |
 | Packaging Action | Standard steps; on demand (`workflow_dispatch`) while the macOS runner pool is under capacity — push trigger paused |
 | Mailbox setup | Pending on the owner: app-specific password → `setup --mail smtp --remember` → `schedule install` |
+
+## Design record — user flows, structure, dashboard (in progress)
+
+Recorded as decisions land; final pass after the dashboard design review.
+
+**Dashboard count alignment (2026-12-27).** Three divergences between the app's
+counts and the terminal were investigated and dismissed as gaps in the app's
+decoder, not tool bugs — the CLI is internally consistent (see
+`docs/upstream-contributions.md`, "Investigated and dismissed"). Fixed in
+`macos/Sources/FDBApp/Records.swift`, pinned by fixture unit tests:
+
+1. **Overdue** must count everything `waiting_for_reply` covers — `sent`,
+   `acknowledged`, `answered`, and non-telecom `suppressed` — minus `left_out`
+   and `skip` brokers (mirrors `tracker.status` + `tracker.waiting_for_reply`).
+   The app currently counts only `sent`/`acknowledged`.
+2. **Forms waiting** is its own count — `form` state and `via == form` drafts —
+   excluding `skip` and `left_out` brokers (mirrors `records.forms_waiting`).
+   The app currently folds them into "drafts".
+3. **State overlays** that ride on raw fields — form sheet written
+   (`via == form`), answer written not sent (`answered` + `answer-*` mail
+   queued), off the list (`brokers[k].left_out`) — mirror
+   `tracker.request_states`. The regional-coverage overlay is CLI judgment
+   (`regions.allowed`) and stays the Status screen's; a documented known
+   limitation.
+
+Each Swift test names the CLI function it mirrors; fixtures are golden
+`state.json` captures from sandboxed CLI runs, so a future divergence fails a
+test that names the root of the difference.
+
+**Run logging (agreed 2026-12-27, two-layer shape).** The app persists its own
+run log to an app-owned plain-text file — `fdb-app.log` — **colocated with
+`auto.log`** in the records home. Two files, never merged: `auto.log` is
+launchd's output target and the app never writes it. The two layers, per
+Apple's logging practice:
+
+1. **The file is the user-facing history** — timestamped lines (Apple's own
+   logging guidance leads with timestamps; `auto.log` carries none, ours must),
+   capped (app-owned bound, replacing the in-memory 500-line cap), and **secrets
+   redacted at write time** using the contract's secret marks. It inherits the
+   records home's `0o700` privacy posture and follows `FDB_HOME` if moved.
+2. **The built-in `os.log` `Logger` mirrors run events** for system-side
+   diagnostics (Console.app / `log stream`), with dynamic content left private
+   by default — a second safety net behind the write-time redaction.
+
+**No third-party logging libraries** — the SPM package stays dependency-free;
+Foundation plus the built-in `Logger` covers both layers. Revisit swift-log only
+if the app ever grows multiple sinks or a shared logging frontend. The Log view
+shows both sources as labeled sections: app-driven runs from `fdb-app.log`,
+scheduled runs as a raw tail of `auto.log` (read-only, never parsed). The
+colocation deliberately deviates from Apple's Application-Support convention:
+troubleshooting correlation is the point, and the records home is already
+privacy-hardened by the CLI.
+
+**User flows and the two experiences (agreed 2026-12-27).** First launch (no
+profile in `state.json`) opens the walkthrough as the whole window: a
+checklist that guides in order — details → broker list → first letters →
+send, mirroring the CLI's own Get-started page — with Mailbox as an
+explicitly optional step ("needed for automated sending / reading replies").
+**Next on an unfinished step is the skip record**: stamped in app-side
+storage (the tool's records are never written by the app), steps never
+vanish, and `state.json` truth always wins — a step done in the terminal is
+Done here. The walkthrough ends when every step is Done or Skipped;
+re-entry is the Dashboard's "Continue setup" banner plus "Run setup again"
+in Settings. After setup, the Dashboard is the landing view. The parity
+floor covers the journey, not just the commands: getting started is not a
+named exception, so the app owns it.
+
+**Navigation (agreed 2026-12-27).** A hybrid inspired by the CLI's menu —
+journey sections on top, app infrastructure at the bottom — keeping the
+menu's own static page names (its pages are *always* "Get started",
+"Manage requests", "More tools", set up or not):
+
+```
+Dashboard            landing — or the walkthrough on first run
+Get started          Your details · Mailbox (optional) · Download the list ·
+                     Write letters · Send what is waiting · Record sent by
+                     hand · Review & send a regional batch
+Manage requests      Check inbox · Answer a reply · Forms for brokers without
+                     email · Chase the late ones · A form went wrong · Check a
+                     form's fields · Carry on without ID · The whole routine
+More tools           ▸ Your setup: SimpleLogin aliases · Letter language ·
+                       Work contacts · Registry brokers only · Leak check ·
+                       Update check
+                     ▸ Broker tools: Add a broker by hand · Find brokers ·
+                       Types of company · Correct a broker · Skip brokers ·
+                       Phone company · App platforms · Browser or device control
+                     ▸ Letter helpers: Blank opt-out template
+                     ▸ See & share: Status · Teach a misread · Share your
+                       rules · Every request on one line · More privacy steps
+This Mac             Schedule · Log
+```
+
+Settings stays in the macOS standard position. Demotions relocate, never
+remove: Status moved to See & share (the Dashboard topline replaces it at a
+glance; the screen keeps the terminal-faithful full output); Check inbox
+stays in Manage (the Dashboard quick action is the shortcut, Manage keeps
+the full reply workflow). Every screen keeps a home — parity is locate, not
+remove.
+
+**Dashboard (agreed 2026-12-27).** The dashboard is the app's action layer:
+an action stack of widgets whose conditions are true, a quick-actions row,
+the topline, and the CLI's footer note. Widgets merge where they share a
+destination (one Chase widget: overdue + refused twice + ID walls; one Send
+widget: letters + answers written). Quick actions: **"Run a round now"**
+(direct `auto --json`) and **"Check inbox now"** (direct `inbox --json`,
+once `mail.json` exists). **Direct-run rule:** read-only or draft-writing
+commands run directly with no confirm dialog; anything that sends navigates
+to its screen — review-first is the tool's culture. Widget conditions and
+controls:
+
+| Widget | Condition (raw facts) | Control |
+|---|---|---|
+| Warning gate | `warningNeeded` && first-letter drafts > 0 | → Send (shows the warning's words) |
+| Held addresses | queued mail for `unseen` brokers | → Send |
+| Set-aside replies | `to_read` > 0 | → Inbox |
+| Chase | overdue (corrected) / refused / id_wall counts | → Chase |
+| Send queue | email drafts + `answer-*` mail > 0 | → Send |
+| Forms | forms waiting (minus `skip`/`left_out`) | → Forms |
+| Bounced | bounced > 0 | → Every request on one line |
+| Nothing scheduled | LaunchAgent plist absent | → Schedule |
+| Can't send on schedule | `mail.json` remember=false && plist carries `--send` | → Mailbox |
+| Replies not checked | `mail.json` exists && plist lacks `--inbox` | → Schedule |
+| No list | no brokers, or only `me-` hand-adds | → Download the list |
+
+**Topline:** state-phrase chips mirroring `status()`'s own grouping (raw
+states plus the decodable overlays), stance chips linked to their toggle
+screens, and the brokers count; zero counts omitted, sorted descending.
+Footer, verbatim from `status()`: *"A sent letter is not a deletion. 'Done'
+means the broker said so."* All-quiet state: *"All quiet — N requests sent
+and waiting. The Mac checks your mailbox daily at HH:MM."* Known
+limitation: the regional-coverage overlay is CLI judgment and stays the
+Status screen's.
+
+**Views (agreed 2026-12-27).** Log: two labeled sections — app-driven runs
+from `fdb-app.log`, scheduled runs as a raw tail of `auto.log`; never
+merged, never parsed. Schedule: raw plist facts for a "Current" card
+(installed?, daily HH:MM or every N hours, flags), the CLI's `schedule
+status` words for launchd state / last exit code / log tail, and controls
+that already map 1:1 to the contract (`action` install/status/run/remove,
+`--at`, `--every` 1–720, `--send`, `--inbox`, `--limit` default 20). "Run
+now" there is `schedule run` — a launchd kickstart of the real agent; the
+Dashboard quick action is the direct `auto --json`. Native upgrades
+proposed for per-screen review: a DatePicker instead of the HH:MM text
+field, the plist "Current" card, dependency notes on the send/read toggles,
+and an optional `--limit` stepper.
+
+**Setup health checks (agreed 2026-12-27).** The walkthrough verifies raw
+facts only: profile exists and `place` is a valid region; brokers loaded and
+not all `me-` hand-adds; `mail.json` remember=true for scheduled sending
+(launchd carries no environment); the plist's flags match the chosen
+automation; "can I write letters" is verified by having drafts — eligibility
+is CLI judgment and is never re-derived.
 
 ## Open questions
 
