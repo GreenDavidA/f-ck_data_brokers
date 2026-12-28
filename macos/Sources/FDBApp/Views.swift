@@ -25,8 +25,20 @@ struct ContentView: View {
         }
     }
 
+    /// The CLI plays its first-run agent only when there is no state.json yet; mirror that with the
+    /// app-side introSeen stamp, so the splash precedes the walkthrough exactly once per install.
+    private var showSplash: Bool {
+        if config.introSeen { return false }
+        if case .notSetYet = records.load { return true }
+        return false
+    }
+
     var body: some View {
-        if showWalkthrough {
+        if showSplash {
+            AgentView(onDismiss: { config.introSeen = true })
+                .frame(minWidth: 860, minHeight: 560)
+                .task { Notify.askPermission() }
+        } else if showWalkthrough {
             WalkthroughView(tool: tool, records: records, config: config)
                 .frame(minWidth: 860, minHeight: 560)
                 .task { Notify.askPermission() }
@@ -50,10 +62,12 @@ struct ContentView: View {
                         Label("Log", systemImage: "text.alignleft").tag("log")
                     }
                 }
+                .listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250)
             } detail: {
                 detail
             }
+            .navigationSplitViewStyle(.balanced)
             .frame(minWidth: 860, minHeight: 560)
             .task { Notify.askPermission() }
         }
@@ -69,12 +83,14 @@ struct ContentView: View {
         case "schedule":
             ScheduleView(tool: tool, config: config, navigate: { selection = $0 })
         case "":
-            Text("Pick something from the list.").foregroundStyle(.secondary).padding()
+            ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
+                                   description: Text("Pick something from the list."))
         default:
             if let screen = Catalog.screens.first(where: { $0.id == selection }) {
                 ScreenView(tool: tool, records: records, screen: screen).id(screen.id)
             } else {
-                Text("Pick something from the list.").foregroundStyle(.secondary).padding()
+                ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
+                                       description: Text("Pick something from the list."))
             }
         }
     }
@@ -94,16 +110,13 @@ struct DashboardView: View {
         ScrollView {
             switch records.load {
             case .notSetYet:
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No records yet.").font(.title2.bold())
-                    Text("Run the tool once in a terminal (setup, then letters), or point this app at your records in Settings. The dashboard reads the same state.json the CLI keeps — it never changes anything by itself.")
-                }
+                ContentUnavailableView("No records yet", systemImage: "tray",
+                    description: Text("Run the tool once in a terminal (setup, then letters), or point this app at your records in Settings. The dashboard reads the same state.json the CLI keeps — it never changes anything by itself."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             case .unreadable(let why):
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("The records cannot be read.").font(.title2.bold())
-                    Text(why)
-                    Text("Checked " + config.stateFile)
-                }
+                ContentUnavailableView("The records cannot be read", systemImage: "exclamationmark.triangle",
+                    description: Text(why + "\nChecked " + config.stateFile))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             case .loaded(let summary):
                 VStack(alignment: .leading, spacing: 14) {
                     Text(summary.name.isEmpty ? "Your requests" : summary.name).font(.title.bold())
@@ -137,9 +150,9 @@ struct DashboardView: View {
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
                             }
-                            .padding(10)
+                            .padding(.vertical, 6)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -160,6 +173,12 @@ struct DashboardView: View {
             }
         }
         .padding()
+        .navigationTitle("Dashboard")
+        .toolbar {
+            ToolbarItem {
+                Button("Refresh") { records.refresh() }
+            }
+        }
     }
 
     private func stanceChip(_ label: String, _ destination: String) -> some View {
@@ -229,7 +248,7 @@ struct ScheduleView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
+        .navigationTitle("Schedule")
         .onAppear(perform: refreshCurrent)
     }
 
@@ -298,6 +317,12 @@ struct LogView: View {
             }
         }
         .padding()
+        .navigationTitle("Log")
+        .toolbar {
+            ToolbarItem {
+                Button("Refresh") { scheduledLines = AppLog.readTail(config.autoLogFile) }
+            }
+        }
         .onAppear { scheduledLines = AppLog.readTail(config.autoLogFile) }
     }
 }
@@ -330,7 +355,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
+        .navigationTitle("Settings")
         .frame(width: 520)
     }
 }

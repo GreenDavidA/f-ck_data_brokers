@@ -17,6 +17,11 @@ The app knows two things from `state.json` that change which prompts a command a
   letter already sent) — the Write Letters screen only pipes a `y`/`n` answer while the tool would still ask;
 - whether a **profile** exists yet — the regional batch (`optout-all`) only asks "where do you live" without one.
 
+The app targets macOS 14+ (one binary for 14–27; Liquid Glass and other 26+/27-only APIs are gated with
+`#available`, and standard controls adopt the system glass automatically on 26+). Layout uses native chrome —
+`NavigationSplitView` with a `.sidebar` list, `navigationTitle`s, toolbars, and `ContentUnavailableView` empty
+states — rather than hand-drawn cards.
+
 Dashboards read `state.json` directly (defensively); every action is a CLI subprocess. The app has no write path
 to the records — it persists only its own settings (UserDefaults), walkthrough skip stamps (UserDefaults),
 and its own run log `fdb-app.log` beside `auto.log` (timestamped, capped at 5,000 lines, mode `0o600`,
@@ -24,7 +29,10 @@ secret field values redacted; mirrored to `os.log`).
 
 ## The screens
 
-First launch (no profile in `state.json`) opens the walkthrough instead of the sidebar: Your details,
+First launch (no `state.json` yet) opens the first-run agent splash — the CLI's 36-frame animation,
+ported from `intro.py` (`Agent.swift`/`AgentData.swift`) — then the walkthrough instead of the sidebar.
+The splash plays once per install (app-side `introSeen` stamp, tap/key skips it, static frame under
+reduced motion). The walkthrough itself: Your details,
 Download the list, Mailbox (optional), First letters, Send — Done from raw `state.json` / `mail.json`
 facts, Next on an unfinished step records an app-side skip. Re-entry is the Dashboard's "Continue setup"
 banner and Settings → "Run setup again".

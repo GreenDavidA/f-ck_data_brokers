@@ -112,6 +112,7 @@ struct ScreenView: View {
             }
         }
         .formStyle(.grouped)
+        .navigationTitle(screen.title)
         .onAppear(perform: seed)
     }
 

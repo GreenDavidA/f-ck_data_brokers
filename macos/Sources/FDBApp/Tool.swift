@@ -12,6 +12,8 @@ final class Config: ObservableObject {
     @Published var fdbHome: String { didSet { UserDefaults.standard.set(fdbHome, forKey: "fdb.fdbHome") } }
     @Published var showWalkthrough: Bool { didSet { UserDefaults.standard.set(showWalkthrough, forKey: "fdb.showWalkthrough") } }
     @Published var walkthroughDismissed: Bool { didSet { UserDefaults.standard.set(walkthroughDismissed, forKey: "fdb.walkthroughDismissed") } }
+    /// The first-run agent splash has played once (app-side, like the CLI's intro-seen stamp).
+    @Published var introSeen: Bool { didSet { UserDefaults.standard.set(introSeen, forKey: "fdb.introSeen") } }
 
     init() {
         let defaults = UserDefaults.standard
@@ -20,6 +22,7 @@ final class Config: ObservableObject {
         fdbHome = defaults.string(forKey: "fdb.fdbHome") ?? ""
         showWalkthrough = defaults.bool(forKey: "fdb.showWalkthrough")
         walkthroughDismissed = defaults.bool(forKey: "fdb.walkthroughDismissed")
+        introSeen = defaults.bool(forKey: "fdb.introSeen")
     }
 
     /// The folder state.json lives in: the configured one, or the tool's own default.
