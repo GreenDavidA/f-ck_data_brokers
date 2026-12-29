@@ -461,6 +461,22 @@ class LetterTests(FdbCase):
             self.assertIn(words, complaint['how'])
         self.assertEqual(self.state['mail'], [])
 
+    def test_france_keeps_the_gdpr_letter_and_names_the_cnil(self):
+        self.assertEqual(laws.PLACES['france'], ('France', 'fr_gdpr'))
+        request = self.sent_request('france')
+        self.assertEqual(request['law'], 'fr_gdpr')
+        self.assertIn(laws.LAW_TEXT['gdpr'], request['body'])
+        self.assertIn(laws.LAW_TEXT['gdpr'], templates.form_text(self.state['profile'], request['law'], request['ref']))
+        self.assertEqual((laws.LAW_NAME['fr_gdpr'], laws.DEADLINE_DAYS['fr_gdpr']), (laws.LAW_NAME['gdpr'], 30))
+        self.assertIn('fr_gdpr', laws.EU_LETTER)
+        self.assertIn('CNIL', laws.REGULATOR['fr_gdpr'][0])
+        self.assertIn('https://www.cnil.fr/fr/plaintes', laws.REGULATOR['fr_gdpr'][1])
+        # La route CNIL ne demarre pas avec la reponse, comme l'UE generic.
+        for place, law in (('eu', 'gdpr'), ('austria', 'at_gdpr'), ('spain', 'es_gdpr'), ('france', 'fr_gdpr')):
+            other = self.sent_request(place)
+            self.assertEqual(other['law'], law)
+            self.assertNotIn(laws.REGULATOR[law][1], replies.read_reply(self.state, other['ref'], 'Your request has been denied.')['meaning'], place)
+
     def test_western_balkans_ukraine_and_moldova_requests(self):
         cases = [
             ('albania', 'Article 19(2)', 'Article 15(2)', 'idp.al'),

@@ -116,6 +116,8 @@ class WorldEvidenceTests(unittest.TestCase):
             with self.subTest(p=p), self.assertRaises(errors.Oops):
                 coverage.market(p)
         self.assertEqual(coverage.choice('Netherlands'), {'place': 'netherlands'})
+        self.assertEqual(coverage.choice('France'), {'place': 'france'})
+        self.assertEqual(coverage.choice('FR'), {'place': 'france', 'batch_country': 'FR'})
         for text in ('Nederland', 'The Netherlands', 'Holland', 'NL', 'nl'):
             self.assertEqual(coverage.choice(text), {'place': 'netherlands', 'batch_country': 'NL'}, text)
         self.assertEqual(coverage.choice('Sweden'), {'place': 'sweden'})
@@ -127,6 +129,9 @@ class WorldEvidenceTests(unittest.TestCase):
         for p in [profile('netherlands'), profile('netherlands', 'Nederland'), profile('netherlands', 'The Netherlands'),
                   profile('eu', 'Netherlands'), profile('eu', 'Holland')]:  # the last two chose the EU before the Netherlands was a choice
             self.assertEqual(coverage.market(p), 'NL')
+        self.assertEqual(coverage.market(profile('france', 'France')), 'FR')
+        self.assertEqual(coverage.market(profile('eu', 'France')), 'FR')
+        self.assertEqual(coverage.market(profile('france')), 'FR')
         self.assertEqual(coverage.market(profile('canada_other', 'Canada', 'NL')), 'CA')  # Newfoundland and Labrador, as before
         for place, asked, code, same in [('sweden', 'eu', 'SE', True), ('eu', 'sweden', 'SE', True), ('netherlands', 'eu', 'NL', True), ('eu', 'netherlands', 'NL', True), ('eu', 'eu', 'DE', True), ('spain', 'eu', 'ES', True),
                                          ('sweden', 'norway', 'SE', False), ('austria', 'sweden', 'SE', False), ('austria', 'eu', 'NL', False), ('netherlands', 'spain', 'NL', False), ('netherlands', 'austria', 'NL', False),
@@ -303,7 +308,7 @@ class WorldBatchTests(FdbCase):
             review = mcp_server.call_tool('fdb_optout_all', {})
             mcp_server.call_tool('fdb_optout_all', {'action': 'draft', 'approved': review['review_code']})
 
-        for country, place, law in (('Netherlands', 'netherlands', 'nl_gdpr'), ('Austria', 'austria', 'at_gdpr'), ('Spain', 'spain', 'es_gdpr'), ('Sweden', 'sweden', 'se_gdpr')):
+        for country, place, law in (('Netherlands', 'netherlands', 'nl_gdpr'), ('Austria', 'austria', 'at_gdpr'), ('Spain', 'spain', 'es_gdpr'), ('Sweden', 'sweden', 'se_gdpr'), ('France', 'france', 'fr_gdpr')):
             with self.subTest(country=country), mock.patch.dict(os.environ, {'FDB_HOME': os.path.join(self.folder.name, place)}):
                 who = dict(name='Example Person', email='test@example.com', country=country)
                 mcp_server.call_tool('fdb_setup', dict(who, place='eu'))
