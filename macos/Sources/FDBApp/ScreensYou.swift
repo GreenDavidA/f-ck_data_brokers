@@ -27,7 +27,7 @@ enum YouScreens {
             Field(id: "city", label: "Town, city or locality", kind: .text,
                   help: "Free text, as you use it; letters carry it and no format is checked."),
             Field(id: "place", label: "Location for your request", kind: .choice(Places.options),
-                  help: "Shown by name, saved as the tool's key (D4); blank keeps what is saved.",
+                  help: "Where you live most of the year. It picks which law your letters quote, how long brokers have to answer, and where complaints go. Blank keeps what is saved. Not sure? Anywhere else gives a general privacy-policy request.",
                   choiceLabels: Places.names),
         ],
         build: { v, _ in
