@@ -20,7 +20,13 @@ struct ContentView: View {
         if config.walkthroughDismissed { return false }
         switch records.load {
         case .notSetYet: return true
-        case .loaded(let summary): return !summary.hasProfile
+        // The walkthrough ends when every step is Done or Skipped — not
+        // when the first one saves. Gating on hasProfile ejected the user
+        // to the Dashboard right after the details step.
+        case .loaded(let summary):
+            return !Walkthrough.isComplete(summary: summary,
+                                           mail: MailFacts.load(fromPath: config.mailFile),
+                                           skipped: WalkthroughSkip.skipped)
         case .unreadable: return false
         }
     }
