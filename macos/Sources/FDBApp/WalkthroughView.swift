@@ -17,8 +17,11 @@ struct WalkthroughView: View {
     // The details step is a form in the wizard pane, not a sheet: its fields live here.
     @State private var profileText: [String: String] = [:]
     @State private var profileToggles: [String: Bool] = [:]
-    @State private var otherEmails: [String] = []
-    @State private var newOtherEmail = ""
+    /// One entry, one list: the top address is the first one (letters are sent
+    /// from it, brokers reply there); the rest are the addresses brokers may
+    /// hold. Sorted with the arrow buttons, removed with the trash.
+    @State private var emailEntries: [String] = []
+    @State private var newEmail = ""
     @State private var profileRefusal = ""
     @State private var profileResult = ""
     @State private var profilePage = 0
@@ -212,8 +215,7 @@ struct WalkthroughView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if profilePage == 0 {
                     profileControl(YouScreens.profile.fields.first { $0.id == "name" }!)
-                    profileControl(YouScreens.profile.fields.first { $0.id == "email" }!)
-                    otherEmailSection
+                    emailSection
                     // "First address is new" is not asked during first-time setup:
                     // it only matters once letters are written, and setup can be
                     // re-run later from the sidebar, which redrafts them. The
@@ -279,48 +281,50 @@ struct WalkthroughView: View {
         Binding(get: { profileText[field.id] ?? field.def }, set: { profileText[field.id] = $0 })
     }
 
-    /// Other emails as a list, not a comma-separated box: add one at a time,
-    /// reorder with the arrows, remove with the trash. The list joins into the
-    /// single comma-separated answer the tool asks for, at save time.
-    private var otherEmailSection: some View {
+    /// One entry, one list: the top address is the first one. SwiftUI has no
+    /// native sortable list control, so reorder is up/down arrow buttons.
+    private var emailSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Other emails brokers may have").font(.callout)
+            Text("Email addresses").font(.callout)
             HStack(spacing: 8) {
-                TextField("", text: $newOtherEmail, prompt: Text("e.g. avery2@example.com"))
-                Button("Add") { addOtherEmail() }
+                TextField("", text: $newEmail, prompt: Text("e.g. avery@example.com"))
+                Button("Add") { addEmail() }
             }
-            ForEach(Array(otherEmails.enumerated()), id: \.offset) { index, address in
+            ForEach(Array(emailEntries.enumerated()), id: \.offset) { index, address in
                 HStack(spacing: 8) {
                     Text(address).font(.callout)
+                    if index == 0 {
+                        Text("First").font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Button { moveOtherEmail(index, by: -1) } label: { Image(systemName: "chevron.up") }
+                    Button { moveEmail(index, by: -1) } label: { Image(systemName: "chevron.up") }
                         .disabled(index == 0)
-                    Button { moveOtherEmail(index, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .disabled(index == otherEmails.count - 1)
-                    Button { otherEmails.remove(at: index) } label: { Image(systemName: "trash") }
+                    Button { moveEmail(index, by: 1) } label: { Image(systemName: "chevron.down") }
+                        .disabled(index == emailEntries.count - 1)
+                    Button { emailEntries.remove(at: index) } label: { Image(systemName: "trash") }
                 }
             }
-            Text("Brokers may hold any of these addresses. Add each one separately. If your first address was made only for these requests, set that later on the Your details screen.")
+            Text("The first address is where letters are sent from and brokers reply. Add each address once; use the arrows to make one first. If your first address was made only for these requests, set that later on the Your details screen.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
 
-    private func addOtherEmail() {
-        let value = newOtherEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func addEmail() {
+        let value = newEmail.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
-        guard Plausible.email(value), !otherEmails.contains(value), value != profileText["email"] else {
-            profileRefusal = "That does not look like a new email address, different from the first one."
+        guard Plausible.email(value), !emailEntries.contains(value) else {
+            profileRefusal = "That does not look like a new email address, different from the ones listed."
             return
         }
         profileRefusal = ""
-        otherEmails.append(value)
-        newOtherEmail = ""
+        emailEntries.append(value)
+        newEmail = ""
     }
 
-    private func moveOtherEmail(_ index: Int, by delta: Int) {
+    private func moveEmail(_ index: Int, by delta: Int) {
         let target = index + delta
-        guard otherEmails.indices.contains(target) else { return }
-        otherEmails.swapAt(index, target)
+        guard emailEntries.indices.contains(target) else { return }
+        emailEntries.swapAt(index, target)
     }
 
     @ViewBuilder
@@ -353,7 +357,12 @@ struct WalkthroughView: View {
     }
 
     private func saveProfile() {
-        profileText["email2"] = otherEmails.joined(separator: ", ")
+        // The list's top address is the first one; the rest join into the
+        // comma-separated answer the tool asks for.
+        if let first = emailEntries.first {
+            profileText["email"] = first
+            profileText["email2"] = emailEntries.dropFirst().joined(separator: ", ")
+        }
         profileToggles["reply_only"] = false  // never asked during first-time setup
         let values = Values(text: profileText, toggles: profileToggles)
         profileRefusal = YouScreens.profile.check(values) ?? ""
