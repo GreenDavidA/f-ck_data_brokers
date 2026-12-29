@@ -471,7 +471,8 @@ class LetterTests(FdbCase):
         self.assertIn('fr_gdpr', laws.EU_LETTER)
         self.assertIn('CNIL', laws.REGULATOR['fr_gdpr'][0])
         self.assertIn('https://www.cnil.fr/fr/plaintes', laws.REGULATOR['fr_gdpr'][1])
-        # La route CNIL ne demarre pas avec la reponse, comme l'UE generic.
+        self.assertIn('in French', laws.REGULATOR['fr_gdpr'][1])
+        # The CNIL's route has no period that starts with the answer, like the others here.
         for place, law in (('eu', 'gdpr'), ('austria', 'at_gdpr'), ('spain', 'es_gdpr'), ('france', 'fr_gdpr')):
             other = self.sent_request(place)
             self.assertEqual(other['law'], law)

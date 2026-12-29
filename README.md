@@ -369,7 +369,7 @@ Pick where you live in setup. The tool uses that choice to select local brokers 
 | Austria | GDPR, Articles 17, 19 and 21 | [Österreichische Datenschutzbehörde (DSB)](https://dsb.gv.at/eingabe-an-die-dsb/beschwerde) |
 | Netherlands | GDPR, Articles 17, 19 and 21 | [Autoriteit Persoonsgegevens (AP)](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap) |
 | Sweden | GDPR, Articles 17, 19 and 21 | [Integritetsskyddsmyndigheten (IMY)](https://www.imy.se/en/individuals/forms-and-e-services/report-incorrect-processing-of-your-personal-data/) |
-| France | GDPR, Articles 17, 19 and 21 | [CNIL](https://www.cnil.fr/fr/plaintes) |
+| France | GDPR, Articles 17, 19 and 21 | [Commission nationale de l'informatique et des libertés (CNIL)](https://www.cnil.fr/fr/adresser-une-plainte) |
 | United Kingdom | UK GDPR, Articles 17, 19 and 21 | Information Commission's Office (ICO) |
 | Brazil | LGPD, Article 18 | ANPD |
 | Australia | Privacy Act 1988, Australian Privacy Principles 7 and 11 | Office of the Australian Information Commissioner |
@@ -449,7 +449,7 @@ Pick where you live in setup. The tool uses that choice to select local brokers 
 
 **In Sweden?** Choose Sweden for the EU broker list and the English GDPR letter. IMY explains how to file a complaint [in English](https://www.imy.se/en/individuals/forms-and-e-services/report-incorrect-processing-of-your-personal-data/) and [in Swedish](https://www.imy.se/privatperson/utfora-arenden/lamna-ett-klagomal/). For direct mail and sales calls, `more` links to SPAR reklamspärr, NIX-Telefon and NIX adresserat.
 
-**In France?** Choose France for the EU broker list and the English GDPR letter. The CNIL explains how to file a complaint [in French](https://www.cnil.fr/fr/plaintes).
+**In France?** Choose France for the EU broker list and the English GDPR letter. The CNIL takes complaints in French only and explains [how to file one](https://www.cnil.fr/fr/adresser-une-plainte).
 
 **Letters in German.** If you live in the EEA or Austria, run `python fuck_data_brokers.py setup --language de`. First letters to brokers marked as German-speaking then use the [reviewed German text](docs/german-letter-review.md), and unsent ones are written again. Every other broker still gets English, and so do reminders, answers and forms for now. Most replies in German come back as `unclear`, so read those yourself. `setup --language en` switches back.
 
