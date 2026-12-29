@@ -2021,3 +2021,23 @@ class ReplyTests(FdbCase):
                      'Può indicarci la sua politica sulla privacy?',
                      'Please reply to this email with any questions.'):
             self.assertNotIn(replies.classify(text), ('no_record', 'received', 'wants_details'), text)
+
+    def test_a_receipt_or_no_match_does_not_hide_what_else_the_reply_says(self):
+        receipt = 'Hiermit bestätigen wir den Eingang Ihres Antrags. '
+        for more in ('Bitte senden Sie uns eine Kopie Ihres Ausweises.', 'Bitte teilen Sie uns Ihre Anschrift mit.', 'Um Ihre Identität zu prüfen, benötigen wir einen Nachweis.',
+                     'Bitte klicken Sie auf den folgenden Link.', 'Bitte nutzen Sie unser Formular.', 'Eine Löschung lehnen wir ab.', 'Ihre Daten wurden gelöscht.',
+                     'Ihre Daten sind bei uns nicht gespeichert.', 'Können Sie uns Ihr Geburtsdatum nennen?'):
+            self.assertEqual(replies.classify(receipt + more), 'unclear', more)
+        for more in ('', 'Wir melden uns innerhalb eines Monats bei Ihnen.', 'Bitte haben Sie etwas Geduld.'):
+            self.assertEqual(replies.classify(receipt + more), 'received', more)
+        nothing = 'Zu Ihren Daten haben wir keine Übereinstimmung gefunden. '
+        for more in ('Ihre Anfrage wird weiter bearbeitet.', 'Wir suchen weiter und melden uns.', 'Ihr Antrag ist noch in Bearbeitung.'):
+            self.assertEqual(replies.classify(nothing + more), 'unclear', more)
+        self.assertEqual(replies.classify(nothing + 'Falls Sie noch Fragen haben, melden Sie sich gern.'), 'no_record')
+        for text in ('Zu Ihren Daten haben wir bisher keine Übereinstimmung gefunden.',
+                     'Abbiamo cancellato i suoi dati. Se desidera, può indicarci un altro indirizzo e-mail.', 'Potete indicarci se avete ricevuto la nostra e-mail?',
+                     'Our audience data contains no names, email addresses, or other contact details. Please send us your cookie ID so we can look it up.',
+                     'We hold audience data, but we have no means of verifying that any record relates to you.',
+                     'At this time, Example Maps is subject to state omnibus privacy statutes in Connecticut, Nebraska, and Texas. As described in our Privacy Policy, '
+                     'we honor verified requests to exercise privacy rights received from residents of these states.'):
+            self.assertEqual(replies.classify(text), 'unclear', text)

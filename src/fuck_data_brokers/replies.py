@@ -131,19 +131,26 @@ NOTHING_IN_GERMAN = (
     r'(?:datens(?:atz|ätze)|daten|eintr(?:ag|äge)|informationen) (?:' + GERMAN_YOU + '|' + GERMAN_WHERE + r'){0,2}'
     r'(?:feststellen|finden|ermitteln|festgestellt|gefunden|ermittelt|gespeichert)(?= *(?:[.!;]|$))')
 # Issue 199: Adresskontor's "Zu Ihren übermittelten Daten haben wir keine Übereinstimmung gefunden." The search is
-# about the data sent, and nothing matched. A request for details, a condition, "noch keine" or "jedoch" leaves the
-# request open.
+# about the data sent, and nothing matched. A request for details, a condition, "jedoch" (however), "bisher" (so far) or
+# a search that goes on ("wird weiter bearbeitet", "wir melden uns") leaves the request open.
 NOTHING_MATCHED_IN_GERMAN = (
     r'^(?=.*\bkeine\s+übereinstimmung\b)'
     r'(?!.*\b(?:bitten?|benötigen|brauchen|erforderlich|(?:können|könnten|senden|schicken|teilen|nennen|geben|füllen|reichen|übermitteln|bestätigen|klicken|nutzen) sie)\b'
     + GERMAN + r'{0,160}?(?:anschrift|adresse|geburtsdatum|ausweis|formular|identität|nachweis|angaben|informationen|nummer|link)\w*)'
     r'(?!.*\b(?:da|weil|ohne|wenn|falls|sofern|solange|bevor)\b' + GERMAN + r'{0,160}?\b(?:(?:konnten|können|haben) wir|wir (?:konnten|können|haben))\b)'
-    r'(?!.*\b(?:noch nicht|noch keine|wir prüfen|prüfen wir|jedoch|allerdings|aber)\b)'
+    r'(?!.*\b(?:noch(?! (?:weitere )?(?:rück)?fragen\b)|bisher|bislang|vorerst|vorläufig|zunächst|weiter(?:hin)?|jedoch|allerdings|aber|dennoch|trotzdem'
+    r'|wir (?:prüfen|suchen)|(?:prüfen|suchen) wir|(?:wir melden|melden wir) uns|in bearbeitung|(?:wird|werden)\b[^.!?;]{0,80}?\b(?:bearbeitet|geprüft|überprüft|durchsucht))\b)'
     r'(?:.*?(?:[.!?;:]|\b(?:herr|frau|damen und herren|guten tag|hallo)\b[^.!?;:,]{0,60},) )??'
     r'.*?\b(?:zu|mit) (?:ihren|den|ihnen|ihrer) (?:übermittelten |angegebenen |genannten |vorliegenden )?(?:daten|angaben)\b'
     r'[^.!?;]{0,80}?\bkeine\s+übereinstimmung\b'
     r'(?:' + GERMAN + r'{0,80}?\b(?:gefunden|festgestellt|ermittelt)(?: worden)?\b)?(?= *(?:[.!?;]|$))'
 )
+# What a German receipt must not hide: something asked for, a link, a form, an ID, a refusal, a deletion or nothing found.
+GERMAN_MORE = (
+    r'^(?!.*\?)(?!.*(?:\bbitte(?:n|t)?\b(?! (?:haben|hätten) sie (?:etwas |noch |ein wenig )?(?:geduld|verständnis)\b)'
+    r'|\b(?:benötig|brauch|erforderlich|notwendig|fehl|unvollständig|klick|link\b|formular|ausweis|identi|legitim|nachweis|kopie|vollmacht|unterschr'
+    r'|lehn|ablehn|abgelehnt|zurückgewiesen|gelösch|lösch|gesperrt|sperr|widersp|unzuständig|zuständig|leider|nicht\b|kein|ohne\b|sofern\b|falls\b|wenn\b|sobald\b|jedoch|allerdings|aber\b)'
+    r'|personalausweis|reisepass|geburtsdatum|https?://))')
 # The letter for Türkiye goes out in Turkish (KVKK), so the answer often is Turkish too: "Kişisel verileriniz sistemlerimizden
 # silinmiştir" (deleted), "Tarafınıza ait herhangi bir kişisel veri bulunmamaktadır" (nothing held). As with German, no other
 # rule catches a demand beside it, so the whole reply is passed over, and stays unclear, when anything in TURKISH_OPEN is in it:
@@ -226,8 +233,11 @@ REPLY_RULES = [
                       r'|\bplease (?:provide|send|give)(?: us)? the (?:following (?:information|details)|(?:information|details) below)\b'
                       # Issue 199: Analyze Corporation asks for a name, street address and previous addresses by email.
                       r'|\bplease reply(?: to this e-?mail)? with\b[^.!?;]{0,140}?\byour (?:full )?(?:(?:first and last )?name|street address|postal address|home address|date of birth|phone number)\b'
-                      # Issue 199: Addressvitt asks for the contact point or campaign reference in Italian.
-                      r'|\b(?:pu(?:ò|o)|potrebbe|potete) indicarci\b[^.!?;]{0,120}?\b(?:recapito|indirizzo|e-?mail|numero di telefono|data di nascita|riferimento)\b'),
+                      # Issue 199: Addressvitt asks for the contact point or campaign reference in Italian. The question is
+                      # the whole sentence and names the detail: "se desidera, può indicarci un altro indirizzo" offers one,
+                      # and "potete indicarci se avete ricevuto la nostra e-mail?" asks something else.
+                      r'|(?:^|[.!?;:] )(?:pu(?:ò|o)|potrebbe|potete) (?:cortesemente |gentilmente )?indicarci (?:il |la |l[’\'] ?)(?:suo |sua |vostro |vostra )?'
+                      r'(?:recapito|indirizzo|e-?mail|numero di telefono|data di nascita|riferimento)\b[^.!?;]{0,200}\?'),
     # A deadline followed by the confirmation URL, even without the word "link" (#199, #251).
     # A URL elsewhere in the sentence may just point to a privacy policy.
     ('click_link', r'\bplease (?:confirm|verify)(?: your request)? within (?:the next )?\d{1,3} (?:minutes?|hours?|days?) *: *<?https?://'),
@@ -293,11 +303,12 @@ REPLY_RULES = [
                   r'[^.!?;]{0,120}?\b(?:using|with|from|based on) (?:the|your) (?:personal )?(?:identifiers|details|information) (?:you )?(?:provided|gave|supplied|sent)\b'),
     # Issue 199: Blueprint Audiences' "audience data contains no names, email addresses, or other contact details" and
     # "no means of verifying that any audience record relates to the individual(s) identified in your request". Data
-    # with nothing that points to a person is no record they can find. A condition or a search still going on leaves
-    # the request open.
-    ('no_record', LACKING + r'(?:'
-                  r'\baudience data contains no names,? e-?mail addresses?,? (?:or )?(?:any )?other contact details\b'
-                  r'|\bno means of (?:verifying|identifying|confirming) that any (?:[\w-]+ ){0,2}?record relates to (?:you|the individual(?:\(s\)|s)?)\b)'),
+    # with nothing that points to a person is no record they can find. Both have to be there: "we have no means of
+    # verifying that a record relates to you" alone says they hold records. A question, a "please send" or a condition
+    # leaves the request open.
+    ('no_record', r'^(?!.*\?)(?!.*\b(?:please|kindly|you (?:must|need to|will need to|have to))\b[^.!?;]{0,60}?\b(?:provide|send|supply|share|give|reply|respond|confirm|verify|submit|complete)\b)'
+                  r'(?=.*?\bno means of (?:verifying|identifying|confirming) that any (?:[\w-]+ ){0,2}?record relates to (?:you|the individual(?:\(s\)|s)?)(?!\w)' + LACKING
+                  + r').*?\baudience data contains no names,? e-?mail addresses?,? (?:or )?(?:any )?other contact details\b' + LACKING),
     # "Your information is not in our system", "there is no data stored in [company] with the email address provided" and
     # "the details you provided do not correspond to any records in our system" read as receipts, so the tool chased a
     # broker that had answered. Each names where they looked or what they looked with, and the sentence ends there: "not in
@@ -376,8 +387,9 @@ REPLY_RULES = [
     ('received', r'^(?:just )?confirming that we got your (?:privacy |deletion )?request\b'
                  r'|\byour (?:privacy |deletion )?requests? will be reviewed and processed separately\b'),
     # Issue 199: Deutsche Post Direkt's "in vorbezeichneter Angelegenheit bestätigen wir den Eingang Ihres Anliegens."
-    # It names no action yet, only that the letter arrived. A denial keeps it from counting.
-    ('received', r'\b(?:best(?:ä|ae)tigen wir|wir best(?:ä|ae)tigen)\b(?:(?!\bnicht\b)[^.!?;]){0,80}?'
+    # It names no action yet, only that the letter arrived. No other rule reads a German demand, refusal or deletion, so
+    # any of them beside it (GERMAN_MORE) leaves the reply for the person to read, and so does a denial.
+    ('received', GERMAN_MORE + r'.*?\b(?:best(?:ä|ae)tigen wir|wir best(?:ä|ae)tigen)\b(?:(?!\bnicht\b)[^.!?;]){0,80}?'
                  r'\beingang (?:ihres|ihrer|des|der) (?:anliegens?|antrags?|anschreibens?|schreibens?|anfrage|nachricht|e-?mail)\b'
                  r'(?![^.!?;]{0,20}\bnicht\b)'),
     ('received', r'\b(?:received|receipt of|acknowledge|thank you for (?:contacting|your)|ticket|case (?:number|id)|(?:will|\'ll) (?:respond|review|process|get back|delete|remove|erase)|will be (?:deleted|removed|erased|suppressed|processed|completed)|(?:aim|try|strive) to (?:respond|reply|get back)|request has been (?:successfully )?(?:submitted|logged|created))\b'
@@ -653,7 +665,10 @@ SET_ASIDE = {'wants_id': AGENT_ONLY, 'done': NOT_SAID + '|' + NOT_YET + '|' + NO
 SET_ASIDE['suppressed'] = SET_ASIDE['done'] + r'|\bwhether\b[^.!?;]*'
 # What rules a reading out wherever it is said in the reply. Both close a request, and a wrong close costs far more than a
 # reply left for you to read, so either one gives way to a denial or a hedge anywhere in it.
-NOT_IF = {'done': DENIED + '|' + HEDGED + '|' + NOTHING_TO_DELETE, 'no_record': HEDGED + '|' + SEARCH_CONTINUES,
+# Issue 199: AcreMaps honours "requests ... received from residents of these states". "Received" is not a receipt there. Whether
+# it refuses depends on where the person lives, so the person reads it.
+ONLY_RESIDENTS = r'\brequests?\b[^.!?;]{0,120}?\b(?:received |submitted |made )?(?:from|by) (?:[\w-]+ )?residents of (?:these|those|the (?:following|above|listed)|certain) states\b'
+NOT_IF = {'received': ONLY_RESIDENTS, 'done': DENIED + '|' + HEDGED + '|' + NOTHING_TO_DELETE, 'no_record': HEDGED + '|' + SEARCH_CONTINUES,
           'suppressed': DENIED + '|' + HEDGED + r'|' + STILL_OPEN_WORDS
                         + r'|\b(?:unsuccessful|failed|not (?:yet )?(?:been )?(?:blocked|opted out|successful))\b'
                         + r'|' + SUPPRESSION + r'(?: of [^.!?;]{0,120}?)? *(?:\?|(?:only )?(?:if|once|when|after|unless)\b)'}
