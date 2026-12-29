@@ -106,7 +106,9 @@ struct WalkthroughView: View {
 
     private var wizard: some View {
         let step = WalkthroughStep.allCases[stepIndex]
-        return HSplitView {
+        // NavigationSplitView, not HSplitView: the column width below only takes
+        // effect in a split view, and an HSplitView split the window 50/50.
+        return NavigationSplitView {
             List(selection: $selectedStep) {
                 ForEach(WalkthroughStep.allCases) { listed in
                     HStack(spacing: 8) {
@@ -121,7 +123,8 @@ struct WalkthroughView: View {
                 }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 240, ideal: 256)
+            .navigationSplitViewColumnWidth(min: 240, ideal: 256, max: 320)
+        } detail: {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))
@@ -147,6 +150,7 @@ struct WalkthroughView: View {
                     Button(status(of: step) == "Done" ? "Next" : "Skip this step") { advance() }
                     Button(step.actionTitle) { openingScreen = true }
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
                 }
             }
             .padding(24)
