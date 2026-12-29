@@ -18,6 +18,15 @@ struct WalkthroughView: View {
     @State private var profileText: [String: String] = [:]
     @State private var profileRefusal = ""
     @State private var profileResult = ""
+    @State private var profilePage = 0
+
+    /// The details entry as three short pages, in the tool's prompt order, so each
+    /// page fits the pane with its labels visible and the footer never clipped.
+    private static let profilePages: [(title: String, ids: [String])] = [
+        ("Name and email", ["name", "email", "email2", "reply_only", "alias_domain"]),
+        ("Where you live", ["country", "city", "region"]),
+        ("Location for your request", ["place"]),
+    ]
 
     private var stepIndex: Int {
         WalkthroughStep.allCases.firstIndex(of: selectedStep ?? .details) ?? 0
@@ -182,10 +191,11 @@ struct WalkthroughView: View {
     // MARK: Details, inline
 
     private var profileForm: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let page = Self.profilePages[min(profilePage, Self.profilePages.count - 1)]
+        return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))
-                Text("\(completedCount) of \(WalkthroughStep.allCases.count) done")
+                Text("\(completedCount) of \(WalkthroughStep.allCases.count) done · page \(profilePage + 1) of \(Self.profilePages.count)")
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
@@ -193,11 +203,13 @@ struct WalkthroughView: View {
                     .font(.title).foregroundStyle(.tint).frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your details").font(.title2.bold())
-                    Text(WalkthroughStep.details.blurb).font(.callout).foregroundStyle(.secondary)
+                    Text(page.title).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(YouScreens.profile.fields) { field in profileControl(field) }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(YouScreens.profile.fields.filter { page.ids.contains($0.id) }) { field in
+                    profileControl(field)
+                }
             }
             .frame(maxWidth: 560)
             Spacer()
@@ -208,17 +220,28 @@ struct WalkthroughView: View {
                 Label(profileResult, systemImage: "checkmark.circle").foregroundStyle(.green)
             }
             HStack(spacing: 12) {
-                Button("Exit") {
-                    config.walkthroughDismissed = true
-                    config.showWalkthrough = false
+                if profilePage == 0 {
+                    Button("Exit") {
+                        config.walkthroughDismissed = true
+                        config.showWalkthrough = false
+                    }
+                    .buttonStyle(.borderless)
+                } else {
+                    Button("Back") { profilePage -= 1 }
+                        .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
                 Spacer()
                 if tool.busy { ProgressView().controlSize(.small) }
-                Button("Next") { saveProfile() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(tool.busy)
+                Button(profilePage + 1 < Self.profilePages.count ? "Next" : "Save and continue") {
+                    if profilePage + 1 < Self.profilePages.count {
+                        profilePage += 1
+                    } else {
+                        saveProfile()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(tool.busy)
             }
         }
         .padding(24)
@@ -240,20 +263,25 @@ struct WalkthroughView: View {
 
     @ViewBuilder
     private func profileControl(_ field: Field) -> some View {
-        switch field.kind {
-        case .text, .number:
-            TextField(field.label, text: profileBinding(field), prompt: Text(field.placeholder))
-        case .choice(let options):
-            Picker(field.label, selection: profileBinding(field)) {
-                ForEach(options, id: \.self) { option in
-                    Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+        // Explicit label above each control: a bare TextField shows its label
+        // only as placeholder text, which disappears once typed in.
+        VStack(alignment: .leading, spacing: 4) {
+            Text(field.label).font(.callout)
+            switch field.kind {
+            case .text, .number:
+                TextField("", text: profileBinding(field), prompt: Text(field.placeholder))
+            case .choice(let options):
+                Picker("", selection: profileBinding(field)) {
+                    ForEach(options, id: \.self) { option in
+                        Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+                    }
                 }
+            default:
+                EmptyView()
             }
-        default:
-            EmptyView()
-        }
-        if !field.help.isEmpty {
-            Text(field.help).font(.caption).foregroundStyle(.secondary)
+            if !field.help.isEmpty {
+                Text(field.help).font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
