@@ -30,11 +30,22 @@ enum WalkthroughStep: CaseIterable, Identifiable {
 
     var blurb: String {
         switch self {
-        case .details: return "Who the brokers remove, and where you live. Needed for everything after."
-        case .list: return "Download the public broker list. Hand-added brokers alone do not count."
-        case .mailbox: return "Needed for automated sending and reading replies. Optional — skip it and send by hand for now."
-        case .letters: return "Write the first drafts. Done when a draft or form sheet exists."
-        case .send: return "Send what is waiting. Done when a request has gone out."
+        case .details: return "Your name, email and where you live. Everything else builds on this."
+        case .list: return "Bring in the public list of data brokers, so there is something to write to."
+        case .mailbox: return "Let the app send letters and read replies for you. Optional — you can send by hand instead."
+        case .letters: return "Write the first removal letters. They wait for your review before anything goes out."
+        case .send: return "Send what is waiting, once you have read it."
+        }
+    }
+
+    /// What opening the step shows, in plain words — the wizard's promise before the form appears.
+    var detail: String {
+        switch self {
+        case .details: return "A short form. Your details stay on this Mac."
+        case .list: return "One tap downloads the list. Nothing is sent anywhere."
+        case .mailbox: return "Your mail servers and an app password. The password can be remembered in the Keychain."
+        case .letters: return "The letters are written as drafts first. Read them before they go."
+        case .send: return "Only what you have reviewed is sent, and only to the brokers on your list."
         }
     }
 

@@ -113,7 +113,7 @@ struct DashboardView: View {
         switch records.load {
         case .notSetYet:
             ContentUnavailableView("No records yet", systemImage: "tray",
-                description: Text("Run the tool once in a terminal (setup, then letters), or point this app at your records in Settings. The dashboard reads the same state.json the CLI keeps — it never changes anything by itself."))
+                description: Text("Set up your details to get started, or point this app at your existing records in Settings. The dashboard only reads your records — it never changes anything by itself."))
                 .navigationTitle("Dashboard")
         case .unreadable(let why):
             ContentUnavailableView("The records cannot be read", systemImage: "exclamationmark.triangle",
