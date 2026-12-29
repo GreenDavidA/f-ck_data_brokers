@@ -68,6 +68,7 @@ The review includes **925 distinct service records** across all locations, inclu
 | Hong Kong | 1 | 1 | 1 |
 | Taiwan | 1 | 1 | 2 |
 | Thailand | 5 | 0 | 0 |
+| Vietnam | 3 | 1 | 0 |
 | Albania | 2 | 0 | 0 |
 | Bosnia and Herzegovina | 1 | 0 | 0 |
 | Kosovo | 1 | 0 | 0 |

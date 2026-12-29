@@ -23,7 +23,7 @@ class LetterTests(FdbCase):
                  'uk': 'UK General Data Protection Regulation', 'brazil': 'Law No. 13,709/2018', 'australia': 'Australian Privacy Principle 7.6', 'new_zealand': 'Privacy Act 2020',
                  'switzerland': 'Article 30 paragraph 2 letter b', 'mexico': 'Article 24 of Mexico', 'south_africa': 'section 11(3)(b)', 'japan': 'Article 27, paragraph (2)',
                  'chile': 'Law No. 19.628', 'argentina': 'Law No. 25,326', 'colombia': 'Law 1581 of 2012', 'ecuador': 'Organic Law on Personal Data Protection',
-                 'peru': 'Law No. 29733', 'uruguay': 'Law No. 18,331', 'israel': 'section 17F(b)', 'india': 'your privacy policy', 'bhutan': 'your privacy policy', 'thailand': 'section 33(2)', 'turkey': '6698 sayılı', 'other': 'your privacy policy'}
+                 'peru': 'Law No. 29733', 'uruguay': 'Law No. 18,331', 'israel': 'section 17F(b)', 'india': 'your privacy policy', 'bhutan': 'your privacy policy', 'thailand': 'section 33(2)', 'vietnam': 'Article 14(1)(a)', 'turkey': '6698 sayılı', 'other': 'your privacy policy'}
         for place, cite in cites.items():
             state = {'profile': None, 'brokers': {}, 'requests': {}}
             person.set_profile(state, 'Avery Exampleton', 'avery@example.com', 'Sampleville', 'CA', 'USA', place)
@@ -295,6 +295,24 @@ class LetterTests(FdbCase):
         officer, advice = laws.REGULATOR['th_pdpa']
         self.assertIn('PDPC', officer)
         for words in ('https://complaint.pdpc.or.th', 'pdpc.or.th/contact-us/', 'expert committee', 'Section 73'):
+            self.assertIn(words, officer + advice)
+
+    def test_vietnam_quotes_the_pdpl_and_decree_deadlines(self):
+        self.assertEqual(laws.PLACES['vietnam'], ('Vietnam', 'vn_pdpl'))
+        request = self.sent_request('vietnam')
+        for words in ('Law on Personal Data Protection No. 91/2025/QH15', 'Decree No. 356/2025/ND-CP',
+                      'Article 1(2)', 'Article 4(1)(b)', 'Article 10(1)', 'Article 13', 'Article 14(1)(a)',
+                      'accepting the risks and damage', 'Article 4(3)', 'Article 14(3)', 'Article 14(5)',
+                      'Article 15(2)(a)', 'Article 37(1)(e)', 'Article 23(3)', '2 working days', 'within 15 days',
+                      'within 10 days', 'within 20 days', 'within 30 days', 'extend once',
+                      'notify me of the reason', 'prove that the extension is necessary and reasonable'):
+            self.assertIn(words, request['body'])
+        self.assertEqual(laws.DEADLINE_DAYS['vn_pdpl'], 30)
+        officer, advice = laws.REGULATOR['vn_pdpl']
+        self.assertIn('Ministry of Public Security', officer)
+        for words in ('https://baovedlcn.gov.vn/', 'Article 4(1)(dd)', 'Article 23(3)-(4)', 'Article 33(1)(a)',
+                      'Article 36(2)', 'Article 39(1)', 'Article 33(6)', 'Article 34(5)',
+                      'No online complaint form has been verified'):
             self.assertIn(words, officer + advice)
 
     def test_asia_pacific_requests_use_the_local_rights_and_complaint_routes(self):

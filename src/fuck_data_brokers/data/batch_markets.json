@@ -296,7 +296,8 @@
     "turkey": "TR",
     "uk": "GB",
     "ukraine": "UA",
-    "uruguay": "UY"
+    "uruguay": "UY",
+    "vietnam": "VN"
   },
   "providers": {
     "ca-1052": {
@@ -2435,6 +2436,12 @@
             "TH"
           ],
           "url": "https://www.frescodata.com/mailing-lists-and-email-lists-by-countries/thailand/"
+        },
+        {
+          "markets": [
+            "VN"
+          ],
+          "url": "https://www.frescodata.com/mailing-lists-and-email-lists-by-countries/vietnam/"
         }
       ]
     },
@@ -2836,6 +2843,12 @@
             "TH"
           ],
           "url": "https://www.latestdatabase.com/thailand-email-list"
+        },
+        {
+          "markets": [
+            "VN"
+          ],
+          "url": "https://www.latestdatabase.com/vietnam-email-lists"
         }
       ]
     },
@@ -4113,6 +4126,12 @@
             "TH"
           ],
           "url": "https://techsalerator.com/data/people-and-consumer-contact-data-in-thailand"
+        },
+        {
+          "markets": [
+            "VN"
+          ],
+          "url": "https://techsalerator.com/data/people-and-consumer-contact-data-in-vietnam"
         }
       ]
     },
