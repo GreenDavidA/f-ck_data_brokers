@@ -122,7 +122,7 @@ struct WalkthroughView: View {
                 }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            .navigationSplitViewColumnWidth(min: 240, ideal: 256)
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))

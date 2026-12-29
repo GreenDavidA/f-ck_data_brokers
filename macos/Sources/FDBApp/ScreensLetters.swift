@@ -123,7 +123,7 @@ enum LetterScreens {
     static let send = Screen(
         id: "send", title: "Send what is waiting",
         blurb: "Send the drafts from your own mailbox, a few at a time. Uses the mailbox and Keychain password from the "
-            + "Mailbox screen. A first-time letters warning can only be answered at a terminal, once.",
+            + "Mailbox screen. Answer the first-time letters warning once on the Write letters screen, and it is never asked again.",
         fields: [
             Field(id: "limit", label: "How many letters", kind: .number, def: "20"),
             Field(id: "json", label: "Answer as JSON (for the summary and notifications)", kind: .toggle, defOn: true),

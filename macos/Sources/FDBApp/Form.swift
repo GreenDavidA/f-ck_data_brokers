@@ -95,10 +95,10 @@ struct ScreenView: View {
                     Text(screen.blurb).font(.callout).foregroundStyle(.secondary)
                 }
                 if screen.id == "send" && records.facts.warningNeeded {
-                    // D2: the warning is a banner only — no confirmation, no extra field. The CLI holds
-                    // first letters until it is answered once at a terminal; follow-ups still go.
+                    // D2: the warning is a banner only — no confirmation, no extra field. First letters
+                    // are held until the warning is answered once on the Write letters screen; follow-ups still go.
                     Label("Some of these companies may not have you yet. This letter gives them your name and email. "
-                        + "New first letters will be held until you answer this once at a terminal; follow-ups still go.",
+                        + "New first letters will be held until you answer this once on the Write letters screen; follow-ups still go.",
                         systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }

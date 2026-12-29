@@ -21,7 +21,7 @@ enum DashboardModel {
         var result: [DashboardWidget] = []
         if summary.warningNeeded && summary.firstLetterDrafts > 0 {
             result.append(DashboardWidget(id: "warning", title: "One-time warning",
-                detail: warningWords + " Answer it once at a terminal; first letters are held until then.",
+                detail: warningWords + " Answer it once on the Write letters screen; first letters are held until then.",
                 destination: "send", systemImage: "exclamationmark.triangle"))
         }
         if summary.heldCount > 0 {

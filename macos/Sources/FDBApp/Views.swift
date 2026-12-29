@@ -64,7 +64,7 @@ struct ContentView: View {
                     }
                 }
                 .listStyle(.sidebar)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 256)
             } detail: {
                 detail
             }
