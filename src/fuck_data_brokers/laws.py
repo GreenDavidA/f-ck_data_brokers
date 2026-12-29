@@ -352,18 +352,17 @@ REGULATOR = {
                 'Article 4 limits the act to companies with an establishment in the Netherlands, and to companies outside the EU that offer goods or services '
                 'to people in the Netherlands or monitor their behaviour there. '
                 'See https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap and https://wetten.overheid.nl/BWBR0040940 .'),
-    # IMY's English and Swedish complaint pages and Sweden's supplementary Data Protection Act (Lag 2018:218).
-    'se_gdpr': ('the Integritetsskyddsmyndigheten (IMY)',
-                'Under GDPR Article 77, complain to IMY about your own personal data. '
-                'Contact the company first (your letter did) and generally wait one month before filing. '
-                'Complaints cannot be anonymous and become public official documents (allmän handling), subject to a confidentiality review before disclosure. '
-                'If you have protected identity (skyddade personuppgifter), do not use the e-service; file by post to '
-                'Integritetsskyddsmyndigheten, Box 8114, 104 20 Stockholm, Sweden. '
-                'The e-service requires cookies enabled; otherwise IMY tells you to file by email or post (contact details are on the pages below). '
-                'Complaints about credit reference agencies use a separate IMY route, and debt-recovery supervision moved to Finansinspektionen on 1 January 2024. '
-                'See https://www.imy.se/en/individuals/forms-and-e-services/report-incorrect-processing-of-your-personal-data/ '
-                'or https://www.imy.se/privatperson/utfora-arenden/lamna-ett-klagomal/ . '
-                'Sweden\'s supplementary act is Lag (2018:218): '
+    # IMY's complaint pages, its page on the people-search decisions of 3 November 2026, and chapter 6 section 8 of Lag (2018:218).
+    'se_gdpr': ('the Swedish Authority for Privacy Protection (Integritetsskyddsmyndigheten, IMY)',
+                'Under GDPR Article 77, complain to IMY about your own personal data. Attach your request (your letter) and any reply. If you got no answer, wait one month from your request. '
+                'The online form is in Swedish; you can also file by email or post. '
+                'You cannot be anonymous: the company can read your complaint, and it becomes a public document (allmän handling), checked for secrecy before it is given out. '
+                'With protected identity (skyddade personuppgifter), file only by post and say so: Integritetsskyddsmyndigheten, Box 8114, 104 20 Stockholm. '
+                'IMY aims to handle a complaint within three months and does not investigate every one. After three months you can ask in writing whether it will; it must answer within two weeks. '
+                'A people-search site may say its publishing certificate (utgivningsbevis) puts it outside the GDPR. In November 2026 IMY decided that two such sites must follow the right to erasure. '
+                'It judges other sites one by one, so complain anyway. '
+                'See https://www.imy.se/en/individuals/forms-and-e-services/report-incorrect-processing-of-your-personal-data/ , '
+                'https://www.imy.se/privatperson/dataskydd/imys-granskningar-av-soktjanster-ar-avslutade/ and '
                 'https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2018218-med-kompletterande-bestammelser_sfs-2018-218/'),
     'es_gdpr': ('the Agencia Española de Protección de Datos (AEPD)', 'GDPR Article 77 gives you the right to lodge a complaint. The AEPD says you can complain about a rights request if you asked the company first and its reply was unsatisfactory or it missed the deadline. Include your request and any reply. File online at https://sedeaepd.gob.es/sede-electronica/home or read the AEPD guidance at https://www.aepd.es/preguntas-frecuentes/13-reclamaciones-ante-aepd-y-ante-otros-organismos-competentes/FAQ-1303-puedo-interponer-una-reclamacion-respecto-al-ejercicio-de-los-derechos-de-proteccion-de-datos'),
     'lgpd': ('the Agência Nacional de Proteção de Dados (ANPD)', 'Read https://www.gov.br/anpd/pt-br/canais_atendimento/cidadao-titular-de-dados/denuncia-peticao-de-titular-referente-lgpd . A petition has to name you and include proof that you asked the company first; your letter is that proof. It is filed with a gov.br login. The ANPD says it usually does not reply to each person.'),

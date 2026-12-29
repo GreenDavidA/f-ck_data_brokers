@@ -264,17 +264,19 @@ MORE = [(('california',), DROP_TIP),  # more than brokers: each step is free, an
                            'It does not cover unaddressed leaflets. A company you are a customer of can still send advertising until you object to that company directly. '
                            'A registration without an account lasts 2 years, and one with an account 6 years. Register yourself at https://postfilter.nl/over-postfilter'),
         (('spain',), 'To limit unwanted advertising, you can sign up for free with Lista Robinson or Lista Stop Publicidad. Registration takes effect from the second month. Under Article 23(4) of the LOPDGDD, direct marketers must check the relevant lists unless you consented to receive their messages. The AEPD links to both lists at https://www.aepd.es/areas-de-actuacion/publicidad-no-deseada'),
-        (('sweden',), 'To stop SPAR (Skatteverket\'s State Personal Address Register) from supplying your name and address for direct-mail selections, '
-                       'register a free reklamspärr online with e-ID or by writing to Skatteverket SPAR, 205 30 Malmö. '
-                       'It can take up to 3 months to take full effect, sends no confirmation, and does not stop surveys, political mail or public information. '
-                       'https://www.statenspersonadressregister.se/personuppgifter/reklamspaerr/'),
-        (('sweden',), 'NIX-Telefon is a free opt-out register (call cost only) that blocks unsolicited sales, marketing and fundraising calls to Swedish landline and mobile numbers. '
-                       'A registration stays valid until you remove it. https://www.nixtelefon.org/'),
-        (('sweden',), 'NIX adresserat (SWEDMA) is a free opt-out register against addressed direct mail, using BankID with a 12-digit personnummer or a paper form by post. '
-                       'It can take up to 3 months to take full effect, does not cover unaddressed mail, surveys, political mail or public information, '
-                       'and is automatically removed at age 18 for minors. '
-                       'https://www.swedma.se/reklamsparr-nix-direktmarknadsforing/nix-adresserat-sparregistret-for-att-stoppa-adresserad-direktreklam/'),]
-        
+        (('sweden',), 'A reklamspärr stops SPAR, the Swedish state\'s address register, from giving out your details for addressed advertising. '
+                      'Register online with Swedish e-ID, or write to Skatteverket SPAR, 205 30 Malmö. No confirmation is sent. '
+                      'It can take up to 3 months before you notice less advertising, and the block stays until you remove it. '
+                      'It only affects advertising that takes its addresses from SPAR, not surveys, political mail or public information. '
+                      'https://www.statenspersonadressregister.se/personuppgifter/reklamspaerr/'),
+        (('sweden',), 'NIX-Telefon is a register of Swedish landline and mobile numbers that companies must check before sales, marketing or fundraising calls. '
+                      'You pay only for the call: ring 077-228 00 00 from the number you want to block, or register a mobile number on the site. It can take up to 2 months to work fully. '
+                      'Companies you are a customer of can still call. The block lasts until you remove it or the number changes hands. https://www.nixtelefon.org/sa-nixar-du/'),
+        (('sweden',), 'NIX adresserat, run by the trade body SWEDMA, stops addressed advertising mail from companies you are not a customer of. '
+                      'Registering with BankID is free; the paper form costs the postage. It can take up to 3 months to work fully. '
+                      'It does not cover unaddressed mail, surveys, political mail or public information. '
+                      'https://www.swedma.se/reklamsparr-nix-direktmarknadsforing/nix-adresserat-sparregistret-for-att-stoppa-adresserad-direktreklam/')]
+
 
 def more(state: State) -> list[str]:
     from . import registry

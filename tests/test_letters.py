@@ -442,7 +442,7 @@ class LetterTests(FdbCase):
         request['notice_due'] = 1
         complaint, = tracker.chase(self.state)['complaints']
         self.assertIn('IMY', complaint['regulator'])
-        for words in ('cannot be anonymous', 'allmän handling', 'skyddade personuppgifter', 'cookies', 'credit reference', 'Finansinspektionen', 'https://www.imy.se/en/', 'https://www.imy.se/privatperson/', 'Lag (2018:218)'):
+        for words in ('You cannot be anonymous', 'allmän handling', 'skyddade personuppgifter', 'wait one month', 'within three months', 'within two weeks', 'utgivningsbevis', 'right to erasure', 'https://www.imy.se/en/', 'https://www.imy.se/privatperson/', 'lag-2018218'):
             self.assertIn(words, complaint['how'])
         self.assertEqual(self.state['mail'], [])
 
