@@ -77,20 +77,25 @@ struct WalkthroughView: View {
     private var mail: MailFacts { MailFacts.load(fromPath: config.mailFile) }
 
     private var completedCount: Int {
-        WalkthroughStep.allCases.filter { status(of: $0) != "Not done" }.count
+        // Only Done and Skipped count as finished; "In Progress" is a
+        // not-yet-done step the user is looking at, not a completed one.
+        WalkthroughStep.allCases.filter {
+            ["Done", "Skipped"].contains(status(of: $0, isCurrent: $0 == selectedStep))
+        }.count
     }
 
-    private func status(of step: WalkthroughStep) -> String {
+    private func status(of step: WalkthroughStep, isCurrent: Bool) -> String {
         if let summary, step.isDone(summary: summary, mail: mail) { return "Done" }
         if WalkthroughSkip.skipped.contains(step.id) { return "Skipped" }
-        return "Not done"
+        return isCurrent ? "In Progress" : "Not done"
     }
 
-    private func statusIcon(_ status: String, isSelected: Bool) -> String {
+    private func statusIcon(_ status: String) -> String {
         switch status {
         case "Done": return "checkmark.circle.fill"
         case "Skipped": return "arrow.forward.circle"
-        default: return isSelected ? "circle.fill" : "circle"
+        case "In Progress": return "circle.fill"
+        default: return "circle"
         }
     }
 
@@ -164,12 +169,12 @@ struct WalkthroughView: View {
             List(selection: $selectedStep) {
                 ForEach(WalkthroughStep.allCases) { listed in
                     HStack(spacing: 8) {
-                        Image(systemName: statusIcon(status(of: listed), isSelected: listed == selectedStep))
-                            .foregroundStyle(status(of: listed) == "Done" ? .green
-                                : (listed == selectedStep ? Design.accent : .secondary))
+                        Image(systemName: statusIcon(status(of: listed, isCurrent: listed == selectedStep)))
+                            .foregroundStyle(status(of: listed, isCurrent: listed == selectedStep) == "Done" ? .green
+                                : (status(of: listed, isCurrent: listed == selectedStep) == "In Progress" ? Design.accent : .secondary))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(listed.title).font(.callout)
-                            Text(status(of: listed)).font(.caption).foregroundStyle(.secondary)
+                            Text(status(of: listed, isCurrent: listed == selectedStep)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .tag(listed)
@@ -195,7 +200,7 @@ struct WalkthroughView: View {
                                 .buttonStyle(.borderless)
                         }
                         Spacer()
-                        Button(status(of: step) == "Done" ? "Next" : "Skip this step") { advance() }
+                        Button(status(of: step, isCurrent: true) == "Done" ? "Next" : "Skip this step") { advance() }
                         Button(step.actionTitle) { openingScreen = true }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
