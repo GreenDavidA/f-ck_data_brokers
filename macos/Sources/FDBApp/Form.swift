@@ -147,7 +147,17 @@ struct ScreenView: View {
     private func control(_ field: Field) -> some View {
         switch field.kind {
         case .text:
-            TextField(field.label, text: binding(field), prompt: Text(field.placeholder)).accessibilityLabel(field.label)
+            // On the profile screen, clearing a saved value is a button, not a
+            // typed "-": the app sends "-" itself, as the tool requires.
+            if screen.id == "setup-profile" && ["email2", "alias_domain", "country", "city", "region"].contains(field.id) {
+                HStack {
+                    TextField(field.label, text: binding(field), prompt: Text(field.placeholder))
+                        .accessibilityLabel(field.label)
+                    Button("Clear") { binding(field).wrappedValue = "-" }
+                }
+            } else {
+                TextField(field.label, text: binding(field), prompt: Text(field.placeholder)).accessibilityLabel(field.label)
+            }
         case .secret:
             SecureField(field.label, text: binding(field), prompt: Text(field.placeholder)).accessibilityLabel(field.label)
         case .area:

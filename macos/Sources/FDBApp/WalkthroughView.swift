@@ -17,6 +17,8 @@ struct WalkthroughView: View {
     // The details step is a form in the wizard pane, not a sheet: its fields live here.
     @State private var profileText: [String: String] = [:]
     @State private var profileToggles: [String: Bool] = [:]
+    @State private var otherEmails: [String] = []
+    @State private var newOtherEmail = ""
     @State private var profileRefusal = ""
     @State private var profileResult = ""
     @State private var profilePage = 0
@@ -208,8 +210,21 @@ struct WalkthroughView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 14) {
-                ForEach(YouScreens.profile.fields.filter { page.ids.contains($0.id) }) { field in
-                    profileControl(field)
+                if profilePage == 0 {
+                    profileControl(YouScreens.profile.fields.first { $0.id == "name" }!)
+                    profileControl(YouScreens.profile.fields.first { $0.id == "email" }!)
+                    otherEmailSection
+                    if !otherEmails.isEmpty {
+                        // The CLI asks this only once a second address exists; the
+                        // toggle appears with the list, not before it.
+                        profileControl(YouScreens.profile.fields.first { $0.id == "reply_only" }!)
+                    }
+                    profileControl(YouScreens.profile.fields.first { $0.id == "alias_domain" }!,
+                                   helpOverride: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above.")
+                } else {
+                    ForEach(YouScreens.profile.fields.filter { page.ids.contains($0.id) }) { field in
+                        profileControl(field)
+                    }
                 }
             }
             .frame(maxWidth: 560)
@@ -265,8 +280,52 @@ struct WalkthroughView: View {
         Binding(get: { profileText[field.id] ?? field.def }, set: { profileText[field.id] = $0 })
     }
 
+    /// Other emails as a list, not a comma-separated box: add one at a time,
+    /// reorder with the arrows, remove with the trash. The list joins into the
+    /// single comma-separated answer the tool asks for, at save time.
+    private var otherEmailSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Other emails brokers may have").font(.callout)
+            HStack(spacing: 8) {
+                TextField("", text: $newOtherEmail, prompt: Text("e.g. avery2@example.com"))
+                Button("Add") { addOtherEmail() }
+            }
+            ForEach(Array(otherEmails.enumerated()), id: \.offset) { index, address in
+                HStack(spacing: 8) {
+                    Text(address).font(.callout)
+                    Spacer()
+                    Button { moveOtherEmail(index, by: -1) } label: { Image(systemName: "chevron.up") }
+                        .disabled(index == 0)
+                    Button { moveOtherEmail(index, by: 1) } label: { Image(systemName: "chevron.down") }
+                        .disabled(index == otherEmails.count - 1)
+                    Button { otherEmails.remove(at: index) } label: { Image(systemName: "trash") }
+                }
+            }
+            Text("Brokers may hold any of these addresses. Add each one separately.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func addOtherEmail() {
+        let value = newOtherEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        guard Plausible.email(value), !otherEmails.contains(value), value != profileText["email"] else {
+            profileRefusal = "That does not look like a new email address, different from the first one."
+            return
+        }
+        profileRefusal = ""
+        otherEmails.append(value)
+        newOtherEmail = ""
+    }
+
+    private func moveOtherEmail(_ index: Int, by delta: Int) {
+        let target = index + delta
+        guard otherEmails.indices.contains(target) else { return }
+        otherEmails.swapAt(index, target)
+    }
+
     @ViewBuilder
-    private func profileControl(_ field: Field) -> some View {
+    private func profileControl(_ field: Field, helpOverride: String? = nil) -> some View {
         // Explicit label above each control: a bare TextField shows its label
         // only as placeholder text, which disappears once typed in.
         VStack(alignment: .leading, spacing: 4) {
@@ -286,13 +345,17 @@ struct WalkthroughView: View {
             default:
                 EmptyView()
             }
-            if !field.help.isEmpty {
+            if let helpOverride {
+                Text(helpOverride).font(.caption).foregroundStyle(.secondary)
+            } else if !field.help.isEmpty {
                 Text(field.help).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
     private func saveProfile() {
+        profileText["email2"] = otherEmails.joined(separator: ", ")
+        if otherEmails.isEmpty { profileToggles["reply_only"] = false }
         let values = Values(text: profileText, toggles: profileToggles)
         profileRefusal = YouScreens.profile.check(values) ?? ""
         if !profileRefusal.isEmpty { profileResult = ""; return }
