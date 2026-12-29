@@ -11,14 +11,15 @@ enum YouScreens {
         blurb: "The setup interview, as fields: what the brokers receive in every letter. Saved on this computer only. "
             + "A dash (-) in an optional field clears a saved value; blank keeps it.",
         fields: [
-            Field(id: "name", label: "Full legal name", kind: .text),
+            Field(id: "name", label: "Full legal name", kind: .text,
+                  help: "Your full legal name, as you use it — the CLI asks for nothing more structured than that."),
             Field(id: "email", label: "Email address (brokers reply here)", kind: .text),
-            Field(id: "email2", label: "Other emails brokers may have", kind: .text, placeholder: "comma separated; - to clear",
-                  help: "If you list one, setup also asks whether your first address is new and made only for these requests."),
-            Field(id: "reply_only", label: "First address is new, for these requests only", kind: .choice(["", "y", "n"]),
-                  help: "Only asked when you list another email. With y, letters give brokers only the other one.", def: "n"),
-            Field(id: "alias_domain", label: "Your own catch-all domain", kind: .text, placeholder: "optional; - to clear",
-                  help: "Each broker then gets its own address at your domain, e.g. you+broker@yourdomain."),
+            Field(id: "email2", label: "Other emails brokers may have", kind: .text, placeholder: "comma separated",
+                  help: "Leave blank to keep what is saved; type - to clear it. Tick the box below only when you list one."),
+            Field(id: "reply_only", label: "First address is new, for these requests only", kind: .toggle,
+                  help: "Only asked when you list another email. With it on, letters give brokers only the other one, and ask them not to add the new address."),
+            Field(id: "alias_domain", label: "Your own catch-all domain", kind: .text, placeholder: "optional",
+                  help: "Leave blank to keep what is saved; type - to clear it. Each broker then gets its own address at your domain, e.g. you+broker@yourdomain."),
             Field(id: "country", label: "Country or territory", kind: .text),
             Field(id: "city", label: "Town, city or locality", kind: .text),
             Field(id: "region", label: "State, province or region", kind: .text),
@@ -27,7 +28,7 @@ enum YouScreens {
         ],
         build: { v, _ in
             var answers = [v.v("name"), v.v("email"), v.v("email2")]
-            if !v.v("email2").isEmpty { answers.append(v.v("reply_only")) }  // the tool only asks this with a second address
+            if !v.v("email2").isEmpty { answers.append(v.on("reply_only") ? "y" : "n") }  // the tool only asks this with a second address
             answers += [v.v("alias_domain"), v.v("country"), v.v("city"), v.v("region"), v.v("place")]
             return Run(argv: ["setup"], stdin: Run.lines(answers))
         },

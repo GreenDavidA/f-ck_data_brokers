@@ -62,7 +62,7 @@ final class MappingTests: XCTestCase {
                        "name, email, email2, alias, country, city, region, place — no reply_only answer without a second address")
 
         let pair = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com",
-                                        "email2": "avery2@example.com", "reply_only": "y"]), Facts())
+                                        "email2": "avery2@example.com"], ["reply_only": true]), Facts())
         XCTAssertEqual(answers(pair), ["Avery Exampleton", "avery@example.com", "avery2@example.com", "y", "", "", "", "", ""])
     }
 

@@ -16,6 +16,7 @@ struct WalkthroughView: View {
     @State private var openingScreen = false
     // The details step is a form in the wizard pane, not a sheet: its fields live here.
     @State private var profileText: [String: String] = [:]
+    @State private var profileToggles: [String: Bool] = [:]
     @State private var profileRefusal = ""
     @State private var profileResult = ""
     @State private var profilePage = 0
@@ -254,6 +255,9 @@ struct WalkthroughView: View {
             for field in YouScreens.profile.fields where field.kind != .toggle {
                 profileText[field.id] = field.def
             }
+            for field in YouScreens.profile.fields where field.kind == .toggle {
+                profileToggles[field.id] = field.defOn
+            }
         }
     }
 
@@ -276,6 +280,9 @@ struct WalkthroughView: View {
                         Text(option.isEmpty ? "(leave blank)" : option).tag(option)
                     }
                 }
+            case .toggle:
+                Toggle("", isOn: Binding(get: { profileToggles[field.id] ?? field.defOn },
+                                         set: { profileToggles[field.id] = $0 }))
             default:
                 EmptyView()
             }
@@ -286,7 +293,7 @@ struct WalkthroughView: View {
     }
 
     private func saveProfile() {
-        let values = Values(text: profileText, toggles: [:])
+        let values = Values(text: profileText, toggles: profileToggles)
         profileRefusal = YouScreens.profile.check(values) ?? ""
         if !profileRefusal.isEmpty { profileResult = ""; return }
         profileResult = ""
