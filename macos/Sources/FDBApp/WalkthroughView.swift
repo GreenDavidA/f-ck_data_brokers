@@ -281,50 +281,13 @@ struct WalkthroughView: View {
         Binding(get: { profileText[field.id] ?? field.def }, set: { profileText[field.id] = $0 })
     }
 
-    /// One entry, one list: the top address is the first one. SwiftUI has no
-    /// native sortable list control, so reorder is up/down arrow buttons.
+    /// The shared email list (Form.swift): one entry, top address first.
     private var emailSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Email addresses").font(.callout)
-            HStack(spacing: 8) {
-                TextField("", text: $newEmail, prompt: Text("e.g. avery@example.com"))
-                Button("Add") { addEmail() }
-            }
-            ForEach(Array(emailEntries.enumerated()), id: \.offset) { index, address in
-                HStack(spacing: 8) {
-                    Text(address).font(.callout)
-                    if index == 0 {
-                        Text("First").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button { moveEmail(index, by: -1) } label: { Image(systemName: "chevron.up") }
-                        .disabled(index == 0)
-                    Button { moveEmail(index, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .disabled(index == emailEntries.count - 1)
-                    Button { emailEntries.remove(at: index) } label: { Image(systemName: "trash") }
-                }
-            }
-            Text("The first address is where letters are sent from and brokers reply. Add each address once; use the arrows to make one first. If your first address was made only for these requests, set that later on the Your details screen.")
+            EmailListControl(entries: $emailEntries, draft: $newEmail)
+            Text("If your first address was made only for these requests, set that later on the Your details screen.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-    }
-
-    private func addEmail() {
-        let value = newEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
-        guard Plausible.email(value), !emailEntries.contains(value) else {
-            profileRefusal = "That does not look like a new email address, different from the ones listed."
-            return
-        }
-        profileRefusal = ""
-        emailEntries.append(value)
-        newEmail = ""
-    }
-
-    private func moveEmail(_ index: Int, by delta: Int) {
-        let target = index + delta
-        guard emailEntries.indices.contains(target) else { return }
-        emailEntries.swapAt(index, target)
     }
 
     @ViewBuilder

@@ -74,6 +74,63 @@ enum Plausible {
     }
 }
 
+/// One email entry, one list, shared by the walkthrough and the Your details
+/// screen: the top address is the first one (letters sent from it, brokers
+/// reply there); the rest are the addresses brokers may hold. SwiftUI has no
+/// native sortable list control, so reorder is up/down arrow buttons.
+struct EmailListControl: View {
+    @Binding var entries: [String]
+    @Binding var draft: String
+    @State private var refusal = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Email addresses").font(.callout)
+            HStack(spacing: 8) {
+                TextField("", text: $draft, prompt: Text("e.g. avery@example.com"))
+                Button("Add") { add() }
+            }
+            ForEach(Array(entries.enumerated()), id: \.offset) { index, address in
+                HStack(spacing: 8) {
+                    Text(address).font(.callout)
+                    if index == 0 {
+                        Text("First").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { move(index, by: -1) } label: { Image(systemName: "chevron.up") }
+                        .disabled(index == 0)
+                    Button { move(index, by: 1) } label: { Image(systemName: "chevron.down") }
+                        .disabled(index == entries.count - 1)
+                    Button { entries.remove(at: index) } label: { Image(systemName: "trash") }
+                }
+            }
+            if !refusal.isEmpty {
+                Text(refusal).font(.caption).foregroundStyle(.orange)
+            }
+            Text("The first address is where letters are sent from and brokers reply. Add each address once; use the arrows to make one first.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func add() {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        guard Plausible.email(value), !entries.contains(value) else {
+            refusal = "That does not look like a new email address, different from the ones listed."
+            return
+        }
+        refusal = ""
+        entries.append(value)
+        draft = ""
+    }
+
+    private func move(_ index: Int, by delta: Int) {
+        let target = index + delta
+        guard entries.indices.contains(target) else { return }
+        entries.swapAt(index, target)
+    }
+}
+
 struct ScreenView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var records: Records
@@ -81,6 +138,8 @@ struct ScreenView: View {
     var navigate: ((String) -> Void)? = nil
     @State private var text: [String: String] = [:]
     @State private var toggles: [String: Bool] = [:]
+    @State private var emailEntries: [String] = []
+    @State private var emailDraft = ""
     @State private var lastRun = ""
     @State private var lastOK = false
     @State private var refusal = ""
@@ -104,7 +163,17 @@ struct ScreenView: View {
                 }
             }
             Section("Your answers") {
-                ForEach(screen.fields) { field in control(field) }
+                if screen.id == "setup-profile" {
+                    // The email list replaces the email/email2 boxes; the rest
+                    // of the fields render as usual.
+                    ForEach(screen.fields.filter { $0.id == "name" }) { field in control(field) }
+                    EmailListControl(entries: $emailEntries, draft: $emailDraft)
+                    ForEach(screen.fields.filter { ["reply_only", "alias_domain", "country", "city", "region", "place"].contains($0.id) }) { field in
+                        control(field)
+                    }
+                } else {
+                    ForEach(screen.fields) { field in control(field) }
+                }
             }
             Section {
                 if !refusal.isEmpty { Label(refusal, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
@@ -182,6 +251,10 @@ struct ScreenView: View {
     }
 
     private func run() {
+        if screen.id == "setup-profile", let first = emailEntries.first {
+            text["email"] = first
+            text["email2"] = emailEntries.dropFirst().joined(separator: ", ")
+        }
         let values = Values(text: text, toggles: toggles)
         if screen.requiresProfile && !records.facts.hasProfile && values.v("provider") != "clear" {
             refusal = "Mailbox needs your details first: run \"Your details\" (setup) before configuring mail. "
