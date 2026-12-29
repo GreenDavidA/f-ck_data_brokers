@@ -131,7 +131,7 @@ def do_setup(state: State, mail: str | None = None, remember: bool = False) -> N
              else '\nLetters give brokers only ' + ', '.join(known) + ' to find you by, and are sent from ' + saved['email'] + ', which they are asked not to add to your records.' if saved.get('reply_only')
              else ('\nLetters will list both email addresses so brokers can find either one.' if len(known) == 2 else '\nLetters will list all ' + str(len(known)) + ' email addresses so brokers can find any of them.') * ('email2' in saved)))
     if saved.get('own_domain') and saved['place'] not in regions.PLACES:
-        print('Letters also ask for records under any other address at ' + saved['own_domain'] + '.' + ' Letters in German do not yet.' * (saved.get('language') == 'de'))
+        print('Letters also ask for records under any other address at ' + saved['own_domain'] + '.')
     rewritten = tracker.redraft(state)
     if saved['place'] in regions.PLACES:
         print('\n' + regions.TIP)
