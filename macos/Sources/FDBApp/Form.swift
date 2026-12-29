@@ -80,25 +80,52 @@ enum Plausible {
     }
 }
 
-/// The region field's label, once the country is known: the one word for
-/// that country, not a hedge covering every possibility. No value is checked.
+/// The region field's label and help, once the country is known: the one
+/// word for that country (UK needs "County or local area" — a county is not
+/// every UK area; Australia needs "State or territory" for the same reason).
+/// No value is checked.
 enum RegionPrompt {
-    static func label(for country: String) -> String {
-        let key = country.lowercased().replacingOccurrences(of: ".", with: "")
+    private static func key(for country: String) -> String {
+        country.lowercased().replacingOccurrences(of: ".", with: "")
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        switch key {
+    }
+
+    static func label(for country: String) -> String {
+        switch key(for: country) {
         case "uk", "gb", "gbr", "united kingdom", "great britain", "england",
              "scotland", "wales", "northern ireland",
              "united kingdom of great britain and northern ireland":
-            return "County"
-        case "us", "usa", "united states", "united states of america", "au", "aus", "australia":
+            return "County or local area"
+        case "us", "usa", "united states", "united states of america":
             return "State"
+        case "au", "aus", "australia":
+            return "State or territory"
         case "ca", "can", "canada":
             return "Province"
         case "jp", "jpn", "japan", "日本":
             return "Prefecture"
         default:
             return "Region"
+        }
+    }
+
+    /// The help under the region field, specific to the country picked.
+    static func help(for country: String) -> String {
+        switch key(for: country) {
+        case "us", "usa", "united states", "united states of america":
+            return "Pick your state; it narrows local coverage for US places."
+        case "ca", "can", "canada":
+            return "Pick your province; it narrows local coverage for Canadian places."
+        case "jp", "jpn", "japan", "日本":
+            return "Pick your prefecture, as you use it."
+        case "au", "aus", "australia":
+            return "Pick your state or territory, as you use it."
+        case "uk", "gb", "gbr", "united kingdom", "great britain", "england",
+             "scotland", "wales", "northern ireland",
+             "united kingdom of great britain and northern ireland":
+            return "Your county or local area, as you use it."
+        default:
+            return "Free text, as you use it."
         }
     }
 }
@@ -266,12 +293,24 @@ struct FieldControl: View {
         switch field.kind {
         case .text:
             if let subdivisionOptions {
+                // No blank choice in a closed-set dropdown: the first entry
+                // is the default, and picking another country resets it.
                 Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
-                    ForEach([""] + subdivisionOptions, id: \.self) { option in
-                        Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+                    ForEach(subdivisionOptions, id: \.self) { option in
+                        Text(option).tag(option)
                     }
                 }
                 .accessibilityLabel(displayLabel)
+                .onAppear {
+                    if !subdivisionOptions.contains(textValue) {
+                        textValue = subdivisionOptions.first ?? ""
+                    }
+                }
+                .onChange(of: subdivisionOptions) {
+                    if !subdivisionOptions.contains(textValue) {
+                        textValue = subdivisionOptions.first ?? ""
+                    }
+                }
             } else if clearable {
                 HStack {
                     TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
@@ -421,6 +460,7 @@ struct ScreenView: View {
                                           set: { toggles[field.id] = $0 }),
                      clearable: screen.id == "setup-profile"
                         && ["email2", "alias_domain", "city", "region"].contains(field.id),
+                     helpOverride: field.id == "region" ? RegionPrompt.help(for: text["country"] ?? "") : nil,
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil,
                      subdivisionOptions: field.id == "region" ? Subdivisions.options(for: text["country"] ?? "") : nil)
     }

@@ -1,14 +1,14 @@
-"""The region prefills (Subdivisions.swift) exist only where the CLI validates the answer
-later: coverage.STATES for the US, and the province check in coverage.resolve for Canada.
+"""The region prefills (Subdivisions.swift) exist only where a closed set exists:
+coverage.STATES for the US, and the province check in coverage.resolve for Canada.
 This pins the US list to coverage.STATES (display form), so an upstream change fails loudly
-instead of silently offering a state the tool will not recognise. Canada has no canonical
-list in the CLI, so its thirteen are pinned here as the standard set."""
+instead of silently offering a state the tool will not recognise. Canada, Japan and
+Australia have no canonical list in the CLI, so their standard sets are pinned here."""
 
 import re
 import unittest
 from pathlib import Path
 
-from fuck_data_brokers import coverage, regions
+from fuck_data_brokers import coverage
 
 ROOT = Path(__file__).resolve().parent.parent
 SUBDIVISIONS_SWIFT = ROOT / 'macos' / 'Sources' / 'FDBApp' / 'Subdivisions.swift'
@@ -28,10 +28,22 @@ class SubdivisionsTests(unittest.TestCase):
         self.assertEqual(embedded_names, set(coverage.STATES.values()),
                          'Subdivisions.swift US list does not match coverage.STATES')
 
-    def test_china_list_matches_regions_places(self):
-        embedded_names = {name.lower().replace(' ', '_') for name in embedded('china')}
-        self.assertEqual(embedded_names, set(regions.COUNTRIES),
-                         'Subdivisions.swift China list does not match regions.COUNTRIES')
+    def test_japan_list_is_the_47_prefectures(self):
+        self.assertEqual(embedded('japan'), [
+            'Aichi', 'Akita', 'Aomori', 'Chiba', 'Ehime', 'Fukui', 'Fukuoka',
+            'Fukushima', 'Gifu', 'Gunma', 'Hiroshima', 'Hokkaido', 'Hyogo',
+            'Ibaraki', 'Ishikawa', 'Iwate', 'Kagawa', 'Kagoshima', 'Kanagawa',
+            'Kochi', 'Kumamoto', 'Kyoto', 'Mie', 'Miyagi', 'Miyazaki', 'Nagano',
+            'Nagasaki', 'Nara', 'Niigata', 'Oita', 'Okayama', 'Okinawa', 'Osaka',
+            'Saga', 'Saitama', 'Shiga', 'Shimane', 'Shizuoka', 'Tochigi',
+            'Tokushima', 'Tokyo', 'Tottori', 'Toyama', 'Wakayama', 'Yamagata',
+            'Yamaguchi', 'Yamanashi'])
+
+    def test_australia_list_is_the_states_and_territories(self):
+        self.assertEqual(embedded('australia'), [
+            'Australian Capital Territory', 'New South Wales', 'Northern Territory',
+            'Queensland', 'South Australia', 'Tasmania', 'Victoria',
+            'Western Australia'])
 
     def test_canada_list_is_the_standard_thirteen(self):
         self.assertEqual(embedded('canada'), [

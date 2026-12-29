@@ -1,12 +1,13 @@
-// Region prefills, offered only where a list removes a later ambiguity:
-// US states (coverage.state_code), Canadian provinces and territories
-// (coverage.resolve's province check), and the four China-region
-// disambiguations (regions.PLACES / COUNTRIES). Everywhere else the
-// region stays free text, as in the CLI. The US list is coverage.STATES,
-// in display form; tests/test_macos_subdivisions.py compares it (and the
-// China four) with the CLI so an upstream change fails loudly. Canada's
-// provinces and territories have no canonical list in the CLI (resolve only
-// names the outside-Quebec set), so this is the standard thirteen.
+// Region prefills, offered where a closed set exists: US states
+// (coverage.state_code), Canadian provinces and territories
+// (coverage.resolve's province check), the 47 Japanese prefectures and
+// the Australian states and territories. Everywhere else the region
+// stays free text, as in the CLI. The US list is coverage.STATES, in
+// display form; tests/test_macos_subdivisions.py compares it with the
+// CLI so an upstream change fails loudly. Canada, Japan and Australia
+// have no canonical list in the CLI, so those are the standard sets,
+// pinned in the same test. China is deliberately absent: Hong Kong,
+// Macao and Taiwan are country values, not regions.
 
 import Foundation
 
@@ -33,8 +34,24 @@ enum Subdivisions {
         "Yukon",
     ]
 
-    /// The four China regions, in display form (regions.PLACES keys).
-    static let china: [String] = ["China", "Hong Kong", "Macao", "Taiwan"]
+    /// The 47 Japanese prefectures, alphabetical.
+    static let japan: [String] = [
+        "Aichi", "Akita", "Aomori", "Chiba", "Ehime", "Fukui", "Fukuoka",
+        "Fukushima", "Gifu", "Gunma", "Hiroshima", "Hokkaido", "Hyogo",
+        "Ibaraki", "Ishikawa", "Iwate", "Kagawa", "Kagoshima", "Kanagawa",
+        "Kochi", "Kumamoto", "Kyoto", "Mie", "Miyagi", "Miyazaki", "Nagano",
+        "Nagasaki", "Nara", "Niigata", "Oita", "Okayama", "Okinawa", "Osaka",
+        "Saga", "Saitama", "Shiga", "Shimane", "Shizuoka", "Tochigi",
+        "Tokushima", "Tokyo", "Tottori", "Toyama", "Wakayama", "Yamagata",
+        "Yamaguchi", "Yamanashi",
+    ]
+
+    /// The Australian states and territories, alphabetical.
+    static let australia: [String] = [
+        "Australian Capital Territory", "New South Wales", "Northern Territory",
+        "Queensland", "South Australia", "Tasmania", "Victoria",
+        "Western Australia",
+    ]
 
     /// The prefill list for the country just picked, or nil for free text.
     /// Matching mirrors RegionPrompt's country normalisation.
@@ -46,8 +63,10 @@ enum Subdivisions {
             return us
         case "ca", "can", "canada":
             return canada
-        case "china":
-            return china
+        case "jp", "jpn", "japan", "日本":
+            return japan
+        case "au", "aus", "australia":
+            return australia
         default:
             return nil
         }
