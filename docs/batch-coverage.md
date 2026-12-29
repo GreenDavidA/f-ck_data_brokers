@@ -176,7 +176,7 @@ Use a full state name or a code such as `US-OH`.
 
 These records are excluded until both coverage and a request route are established.
 
-* **arre.st** — The contact route lists narrow removal conditions. State coverage and a routine opt-out route could not both be verified.
+* **arre.st** — Read 2026-12-29. The operator's terms say it does not remove, delete or edit arrest records, and sending its support form releases it from all claims about them. No page says which states it covers.
 * **Classmates.com** — The policy describes US users and state privacy rights. A current general removal destination could not be independently confirmed for those markets.
 * **Clodura.AI** — Previously indexed contact directories now return 404. A global contact count does not identify current markets.
 * **Fastbase** — Country counts were indexed, but the directories now redirect to a different product and the cited contact policy failed to load.
