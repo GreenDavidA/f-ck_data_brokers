@@ -25,7 +25,7 @@ enum YouScreens {
             Field(id: "city", label: "Town, city or locality", kind: .text,
                   help: "Free text, as you use it; letters carry it and no format is checked."),
             Field(id: "region", label: "State, province or region", kind: .text,
-                  help: "Free text. For US, Canada and EU locations it narrows local coverage — a US state or Canadian province helps most."),
+                  help: "A pick list for the US and Canada; free text elsewhere. For US, Canada and EU locations it narrows local coverage."),
             Field(id: "place", label: "Location for your request", kind: .choice(Places.options),
                   help: "One of the tool's place keys (D4), or blank to keep what is saved."),
         ],

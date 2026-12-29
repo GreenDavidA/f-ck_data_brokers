@@ -237,6 +237,9 @@ struct FieldControl: View {
     var labelAbove = false
     var helpOverride: String? = nil
     var labelOverride: String? = nil
+    /// When set, a text field becomes a picker over these values (plus a
+    /// blank choice): the region field, for US and Canada only.
+    var subdivisionOptions: [String]? = nil
 
     private var displayLabel: String {
         if let labelOverride { return labelOverride }
@@ -260,7 +263,14 @@ struct FieldControl: View {
     private var control: some View {
         switch field.kind {
         case .text:
-            if clearable {
+            if let subdivisionOptions {
+                Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
+                    ForEach([""] + subdivisionOptions, id: \.self) { option in
+                        Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+                    }
+                }
+                .accessibilityLabel(displayLabel)
+            } else if clearable {
                 HStack {
                     TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
                         .accessibilityLabel(displayLabel)
@@ -409,7 +419,8 @@ struct ScreenView: View {
                                           set: { toggles[field.id] = $0 }),
                      clearable: screen.id == "setup-profile"
                         && ["email2", "alias_domain", "country", "city", "region"].contains(field.id),
-                     labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil)
+                     labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil,
+                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: text["country"] ?? "") : nil)
     }
 
     private func run() {
