@@ -77,9 +77,8 @@ enum Plausible {
     }
 }
 
-/// The region field's label, as the CLI's region_prompt derives it from the
-/// country just entered: UK, US/Australia, Canada and Japan each get their
-/// own word; anything else gets the generic one. No value is checked.
+/// The region field's label, once the country is known: the one word for
+/// that country, not a hedge covering every possibility. No value is checked.
 enum RegionPrompt {
     static func label(for country: String) -> String {
         let key = country.lowercased().replacingOccurrences(of: ".", with: "")
@@ -88,15 +87,15 @@ enum RegionPrompt {
         case "uk", "gb", "gbr", "united kingdom", "great britain", "england",
              "scotland", "wales", "northern ireland",
              "united kingdom of great britain and northern ireland":
-            return "County or local area"
+            return "County"
         case "us", "usa", "united states", "united states of america", "au", "aus", "australia":
-            return "State or territory"
+            return "State"
         case "ca", "can", "canada":
-            return "Province or territory"
+            return "Province"
         case "jp", "jpn", "japan", "日本":
             return "Prefecture"
         default:
-            return "County, province, state or other region"
+            return "Region"
         }
     }
 }

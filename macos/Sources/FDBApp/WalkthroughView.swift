@@ -59,7 +59,7 @@ struct WalkthroughView: View {
     /// page fits the pane with its labels visible and the footer never clipped.
     private static let profilePages: [(title: String, ids: [String])] = [
         ("Name and email", ["name", "email", "email2", "reply_only", "alias_domain"]),
-        ("Where you live", ["country", "city", "region"]),
+        ("Where you live", ["country", "region", "city"]),
         ("Location for your request", ["place"]),
     ]
 
@@ -250,7 +250,7 @@ struct WalkthroughView: View {
             if !profileResult.isEmpty {
                 Notice(kind: .success, text: profileResult)
             }
-            if profilePage == 0 && !nextEnabled {
+            if !nextEnabled {
                 // Disabled buttons say nothing on tap, so name what is
                 // missing, live, next to the footer — not as an error.
                 Text("To continue, add " + missingRequirements.joined(separator: " and ") + ".")
@@ -287,26 +287,40 @@ struct WalkthroughView: View {
     }
 
     /// Page 1 needs the CLI's two hard requirements before Next: a name with
-    /// a letter in it and at least one email in the list. Later pages are
-    /// optional (Where you live) or validated on save (place), as in the CLI.
-    /// The button stays disabled rather than popping an error on tap — the
-    /// macOS form convention, with the requirement stated in the help text.
+    /// a letter in it and at least one email in the list. Page 2 needs a
+    /// country — the dropdown is prescriptive, not optional. Page 3 is
+    /// validated on save (place), as in the CLI. The button stays disabled
+    /// rather than popping an error on tap — the macOS form convention,
+    /// with the requirement stated in the help text.
     private var nextEnabled: Bool {
-        profilePage != 0
-            || ((profileText["name"] ?? "").contains(where: { $0.isLetter }) && !emailEntries.isEmpty)
+        switch profilePage {
+        case 0:
+            return (profileText["name"] ?? "").contains(where: { $0.isLetter }) && !emailEntries.isEmpty
+        case 1:
+            return !(profileText["country"] ?? "").isEmpty
+        default:
+            return true
+        }
     }
 
-    /// The page-1 requirements still missing, in words, for the hint above
-    /// the footer while Next is disabled.
+    /// The requirements still missing on this page, in words, for the hint
+    /// above the footer while Next is disabled.
     private var missingRequirements: [String] {
-        var missing: [String] = []
-        if !(profileText["name"] ?? "").contains(where: { $0.isLetter }) {
-            missing.append("your full legal name")
+        switch profilePage {
+        case 0:
+            var missing: [String] = []
+            if !(profileText["name"] ?? "").contains(where: { $0.isLetter }) {
+                missing.append("your full legal name")
+            }
+            if emailEntries.isEmpty {
+                missing.append("at least one email address")
+            }
+            return missing
+        case 1:
+            return (profileText["country"] ?? "").isEmpty ? ["a country or territory"] : []
+        default:
+            return []
         }
-        if emailEntries.isEmpty {
-            missing.append("at least one email address")
-        }
-        return missing
     }
 
     private func seedProfile() {

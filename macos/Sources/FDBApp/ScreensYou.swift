@@ -20,24 +20,27 @@ enum YouScreens {
                   help: "Only asked when you list another email. With it on, letters give brokers only the other one, and ask them not to add the new address."),
             Field(id: "alias_domain", label: "Your own catch-all domain", kind: .text, placeholder: "optional",
                   help: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above. Leave blank to keep what is saved; use Clear to remove a saved value."),
-            Field(id: "country", label: "Country or territory", kind: .choice(["", "United States", "Canada", "United Kingdom", "Japan", "Australia", "China", "Hong Kong", "Macao", "Taiwan", "Other"]),
-                  help: "The ones the tool's coverage cares about; the region field's list follows it. Hong Kong, Macao and Taiwan are separate: the CLI rejects 'China' as their country. Blank keeps what is saved."),
+            Field(id: "country", label: "Country or territory", kind: .choice(["Australia", "Canada", "China", "Hong Kong", "Japan", "Macao", "Other", "Taiwan", "United Kingdom", "United States"]),
+                  help: "Pick one; the region field's list follows it. Hong Kong, Macao and Taiwan are separate: the CLI rejects 'China' as their country.", required: true),
+            Field(id: "region", label: "Region", kind: .text,
+                  help: "A pick list for the US, Canada and China; free text elsewhere. For US, Canada and EU locations it narrows local coverage."),
             Field(id: "city", label: "Town, city or locality", kind: .text,
                   help: "Free text, as you use it; letters carry it and no format is checked."),
-            Field(id: "region", label: "State, province or region", kind: .text,
-                  help: "A pick list for the US, Canada and China; free text elsewhere. For US, Canada and EU locations it narrows local coverage."),
             Field(id: "place", label: "Location for your request", kind: .choice(Places.options),
                   help: "One of the tool's place keys (D4), or blank to keep what is saved."),
         ],
         build: { v, _ in
             var answers = [v.v("name"), v.v("email"), v.v("email2")]
             if !v.v("email2").isEmpty { answers.append(v.on("reply_only") ? "y" : "n") }  // the tool only asks this with a second address
+            // The tool's prompt order, country, city, region — the fields are
+            // shown country, region, city, so the answers are gathered back.
             answers += [v.v("alias_domain"), v.v("country"), v.v("city"), v.v("region"), v.v("place")]
             return Run(argv: ["setup"], stdin: Run.lines(answers))
         },
         check: { v in
             if v.v("name").isEmpty { return "The tool needs a name for the letters." }
             if !Plausible.email(v.v("email")) { return "That does not look like an email address." }
+            if v.v("country").isEmpty { return "Pick a country or territory." }
             return nil
         })
 
