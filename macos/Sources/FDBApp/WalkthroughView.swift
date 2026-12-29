@@ -250,6 +250,12 @@ struct WalkthroughView: View {
             if !profileResult.isEmpty {
                 Notice(kind: .success, text: profileResult)
             }
+            if profilePage == 0 && !nextEnabled {
+                // Disabled buttons say nothing on tap, so name what is
+                // missing, live, next to the footer — not as an error.
+                Text("To continue, add " + missingRequirements.joined(separator: " and ") + ".")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             HStack(spacing: 12) {
                 if profilePage == 0 {
                     Button("Exit") {
@@ -288,6 +294,19 @@ struct WalkthroughView: View {
     private var nextEnabled: Bool {
         profilePage != 0
             || ((profileText["name"] ?? "").contains(where: { $0.isLetter }) && !emailEntries.isEmpty)
+    }
+
+    /// The page-1 requirements still missing, in words, for the hint above
+    /// the footer while Next is disabled.
+    private var missingRequirements: [String] {
+        var missing: [String] = []
+        if !(profileText["name"] ?? "").contains(where: { $0.isLetter }) {
+            missing.append("your full legal name")
+        }
+        if emailEntries.isEmpty {
+            missing.append("at least one email address")
+        }
+        return missing
     }
 
     private func seedProfile() {

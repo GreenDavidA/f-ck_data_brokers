@@ -14,6 +14,9 @@ struct Field: Identifiable {
     var help = ""
     var def = ""
     var defOn = false
+    /// Shown as a `*` on the label, so required-ness is visible before
+    /// anyone tries to submit — the SwiftUI form convention.
+    var required = false
 }
 
 struct Values {
@@ -87,7 +90,7 @@ struct EmailListControl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Email addresses").font(.callout)
+            Text("Email addresses *").font(.callout)
             HStack(spacing: 8) {
                 TextField("", text: $draft, prompt: Text("e.g. avery@example.com"))
                     .onSubmit { add() }
@@ -210,10 +213,14 @@ struct FieldControl: View {
     var labelAbove = false
     var helpOverride: String? = nil
 
+    private var displayLabel: String {
+        field.required ? field.label + " *" : field.label
+    }
+
     var body: some View {
         if labelAbove {
             VStack(alignment: .leading, spacing: 4) {
-                Text(field.label).font(.callout)
+                Text(displayLabel).font(.callout)
                 control
                 helpText
             }
@@ -229,28 +236,28 @@ struct FieldControl: View {
         case .text:
             if clearable {
                 HStack {
-                    TextField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
-                        .accessibilityLabel(field.label)
+                    TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
+                        .accessibilityLabel(displayLabel)
                     Button("Clear") { textValue = "-" }
                 }
             } else {
-                TextField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
-                    .accessibilityLabel(field.label)
+                TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
+                    .accessibilityLabel(displayLabel)
             }
         case .secret:
-            SecureField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
-                .accessibilityLabel(field.label)
+            SecureField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
+                .accessibilityLabel(displayLabel)
         case .area:
             VStack(alignment: .leading, spacing: 4) {
-                if !labelAbove { Text(field.label).font(.callout) }
+                if !labelAbove { Text(displayLabel).font(.callout) }
                 TextEditor(text: $textValue).font(.system(.body, design: .monospaced)).frame(height: 120)
             }
         case .number:
-            TextField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
+            TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
         case .toggle:
-            Toggle(labelAbove ? "" : field.label, isOn: $toggleValue)
+            Toggle(labelAbove ? "" : displayLabel, isOn: $toggleValue)
         case .choice(let options):
-            Picker(labelAbove ? "" : field.label, selection: $textValue) {
+            Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
                 ForEach(options, id: \.self) { option in
                     Text(option.isEmpty ? "(leave blank)" : option).tag(option)
                 }

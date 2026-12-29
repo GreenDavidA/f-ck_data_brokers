@@ -12,7 +12,7 @@ enum YouScreens {
             + "A dash (-) in an optional field clears a saved value; blank keeps it.",
         fields: [
             Field(id: "name", label: "Full legal name", kind: .text,
-                  help: "Required. Your full legal name, as you use it — the CLI asks for nothing more structured than that."),
+                  help: "Your full legal name, as you use it — the CLI asks for nothing more structured than that.", required: true),
             Field(id: "email", label: "Email address (brokers reply here)", kind: .text),
             Field(id: "email2", label: "Other emails brokers may have", kind: .text, placeholder: "comma separated",
                   help: "Leave blank to keep what is saved; use Clear to remove a saved value."),
