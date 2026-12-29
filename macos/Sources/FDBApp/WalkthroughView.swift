@@ -338,7 +338,8 @@ struct WalkthroughView: View {
                      textValue: profileBinding(field),
                      toggleValue: Binding(get: { profileToggles[field.id] ?? field.defOn },
                                           set: { profileToggles[field.id] = $0 }),
-                     labelAbove: true, helpOverride: helpOverride)
+                     labelAbove: true, helpOverride: helpOverride,
+                     labelOverride: field.id == "region" ? RegionPrompt.label(for: profileText["country"] ?? "") : nil)
     }
 
     private func saveProfile() {

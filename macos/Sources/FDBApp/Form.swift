@@ -77,6 +77,30 @@ enum Plausible {
     }
 }
 
+/// The region field's label, as the CLI's region_prompt derives it from the
+/// country just entered: UK, US/Australia, Canada and Japan each get their
+/// own word; anything else gets the generic one. No value is checked.
+enum RegionPrompt {
+    static func label(for country: String) -> String {
+        let key = country.lowercased().replacingOccurrences(of: ".", with: "")
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        switch key {
+        case "uk", "gb", "gbr", "united kingdom", "great britain", "england",
+             "scotland", "wales", "northern ireland",
+             "united kingdom of great britain and northern ireland":
+            return "County or local area"
+        case "us", "usa", "united states", "united states of america", "au", "aus", "australia":
+            return "State or territory"
+        case "ca", "can", "canada":
+            return "Province or territory"
+        case "jp", "jpn", "japan", "日本":
+            return "Prefecture"
+        default:
+            return "County, province, state or other region"
+        }
+    }
+}
+
 /// One email entry, one list, shared by the walkthrough and the Your details
 /// screen: the top address is the primary one (letters sent from it, brokers
 /// reply there); the rest are the addresses brokers may hold. The list is a
@@ -212,9 +236,11 @@ struct FieldControl: View {
     var clearable = false
     var labelAbove = false
     var helpOverride: String? = nil
+    var labelOverride: String? = nil
 
     private var displayLabel: String {
-        field.required ? field.label + " *" : field.label
+        if let labelOverride { return labelOverride }
+        return field.required ? field.label + " *" : field.label
     }
 
     var body: some View {
@@ -382,7 +408,8 @@ struct ScreenView: View {
                      toggleValue: Binding(get: { toggles[field.id] ?? field.defOn },
                                           set: { toggles[field.id] = $0 }),
                      clearable: screen.id == "setup-profile"
-                        && ["email2", "alias_domain", "country", "city", "region"].contains(field.id))
+                        && ["email2", "alias_domain", "country", "city", "region"].contains(field.id),
+                     labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil)
     }
 
     private func run() {
