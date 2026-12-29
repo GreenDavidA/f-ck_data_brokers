@@ -1986,3 +1986,38 @@ class ReplyTests(FdbCase):
         replies.read_reply(self.state, request['ref'], deleted)
         replies.read_reply(self.state, request['ref'], denied)
         self.assertEqual(request['state'], 'done')
+
+    def test_replies_reported_on_issue_199_on_29_december(self):
+        for text, kind in {
+            'We have processed your request and confirmed that we do not hold any personal data associated with this individual.':
+                'no_record',
+            'We have processed your request and confirmed that we do not hold any personal data associated with this individual. '
+            'We have added their details to our suppression list to prevent future data collection.': 'no_record',
+            "Example Audiences' audience data contains no names, email addresses, or other contact details, and nothing in a "
+            'request is matched against it. For that reason, Example Audiences has no means of verifying that any audience '
+            'record relates to the individual(s) identified in your request and cannot give access to, delete, or correct '
+            'their audience data.': 'no_record',
+            'Zu Ihren übermittelten Daten haben wir keine Übereinstimmung gefunden. Eine Löschung ist daher nicht erforderlich.': 'no_record',
+            'in vorbezeichneter Angelegenheit bestätigen wir den Eingang Ihres Anliegens.': 'received',
+            'con le informazioni ricevute non riusciamo a individuare con sufficiente certezza i dati a cui si riferisce la richiesta. '
+            'Può indicarci il recapito a cui è arrivata la comunicazione o, se disponibile, il riferimento della campagna?': 'wants_details',
+            'Our records are organized by address, and we were not able to positively identify you from the information '
+            'provided. To complete your request, please reply to this email with: Your full first and last name / Your '
+            'street address, city, state and ZIP code / Any other addresses you have lived at in the past few years': 'wants_details',
+            'Thank you for contacting us. Our records are organized by address, and we were not able to positively identify '
+            'you from the information provided. To complete your request, please reply to this email with: Your full first '
+            'and last name / Your street address, city, state and ZIP code / Any other addresses you have lived at in the past few years': 'wants_details',
+        }.items():
+            self.assertEqual(replies.classify(text), kind, text)
+        for text in ('We do not hold any personal data associated with this individual for marketing purposes.',
+                     'We do not hold any personal data associated with this individual, but we hold other records.',
+                     'We have no means of verifying that any audience record relates to you without your address.',
+                     'Wir haben noch keine Übereinstimmung mit Ihren Daten gefunden.',
+                     'Zu Ihren übermittelten Daten haben wir keine Übereinstimmung gefunden. Bitte senden Sie uns Ihre Anschrift.',
+                     'Wenn wir zu Ihren Daten keine Übereinstimmung gefunden haben, melden wir uns.',
+                     'Wir bestätigen den Eingang Ihres Anliegens nicht.',
+                     'Wir bestätigen nicht den Eingang Ihres Anliegens.',
+                     'Wir können den Eingang Ihres Anliegens nicht bestätigen.',
+                     'Può indicarci la sua politica sulla privacy?',
+                     'Please reply to this email with any questions.'):
+            self.assertNotIn(replies.classify(text), ('no_record', 'received', 'wants_details'), text)

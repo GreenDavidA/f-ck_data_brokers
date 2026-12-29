@@ -130,6 +130,20 @@ NOTHING_IN_GERMAN = (
     r'(?:(?:aktiven?|personenbezogenen?|persönlichen?|passenden?|entsprechenden?|übereinstimmenden?),? |auf (?:die|ihre) (?:[uo]\. ?g\. |(?:oben |unten )?genannte )?person (?:eindeutig )?(?:zuordenbaren|bezogenen) ){0,3}'
     r'(?:datens(?:atz|ätze)|daten|eintr(?:ag|äge)|informationen) (?:' + GERMAN_YOU + '|' + GERMAN_WHERE + r'){0,2}'
     r'(?:feststellen|finden|ermitteln|festgestellt|gefunden|ermittelt|gespeichert)(?= *(?:[.!;]|$))')
+# Issue 199: Adresskontor's "Zu Ihren übermittelten Daten haben wir keine Übereinstimmung gefunden." The search is
+# about the data sent, and nothing matched. A request for details, a condition, "noch keine" or "jedoch" leaves the
+# request open.
+NOTHING_MATCHED_IN_GERMAN = (
+    r'^(?=.*\bkeine\s+übereinstimmung\b)'
+    r'(?!.*\b(?:bitten?|benötigen|brauchen|erforderlich|(?:können|könnten|senden|schicken|teilen|nennen|geben|füllen|reichen|übermitteln|bestätigen|klicken|nutzen) sie)\b'
+    + GERMAN + r'{0,160}?(?:anschrift|adresse|geburtsdatum|ausweis|formular|identität|nachweis|angaben|informationen|nummer|link)\w*)'
+    r'(?!.*\b(?:da|weil|ohne|wenn|falls|sofern|solange|bevor)\b' + GERMAN + r'{0,160}?\b(?:(?:konnten|können|haben) wir|wir (?:konnten|können|haben))\b)'
+    r'(?!.*\b(?:noch nicht|noch keine|wir prüfen|prüfen wir|jedoch|allerdings|aber)\b)'
+    r'(?:.*?(?:[.!?;:]|\b(?:herr|frau|damen und herren|guten tag|hallo)\b[^.!?;:,]{0,60},) )??'
+    r'.*?\b(?:zu|mit) (?:ihren|den|ihnen|ihrer) (?:übermittelten |angegebenen |genannten |vorliegenden )?(?:daten|angaben)\b'
+    r'[^.!?;]{0,80}?\bkeine\s+übereinstimmung\b'
+    r'(?:' + GERMAN + r'{0,80}?\b(?:gefunden|festgestellt|ermittelt)(?: worden)?\b)?(?= *(?:[.!?;]|$))'
+)
 # The letter for Türkiye goes out in Turkish (KVKK), so the answer often is Turkish too: "Kişisel verileriniz sistemlerimizden
 # silinmiştir" (deleted), "Tarafınıza ait herhangi bir kişisel veri bulunmamaktadır" (nothing held). As with German, no other
 # rule catches a demand beside it, so the whole reply is passed over, and stays unclear, when anything in TURKISH_OPEN is in it:
@@ -209,7 +223,11 @@ REPLY_RULES = [
                       r'|\bwe(?: will|[\'’]ll)? (?:need|require) (?:the|a|your) (?:link|url) (?:to|of|for) (?:your|the) (?:[\w-]+ ){0,2}?(?:profile|listing)\b'
                       r'|\bplease (?:reply|respond)(?: to this e-?mail)? with (?:the following\b[^.!?;]{0,80}?\b(?:profile |listing )(?:url|link)\b|your (?:mobile )?(?:device|advertising) (?:id|identifier)\b)'
                       # Issue 199: "please provide the information below that applies to your relationship with [company]".
-                      r'|\bplease (?:provide|send|give)(?: us)? the (?:following (?:information|details)|(?:information|details) below)\b'),
+                      r'|\bplease (?:provide|send|give)(?: us)? the (?:following (?:information|details)|(?:information|details) below)\b'
+                      # Issue 199: Analyze Corporation asks for a name, street address and previous addresses by email.
+                      r'|\bplease reply(?: to this e-?mail)? with\b[^.!?;]{0,140}?\byour (?:full )?(?:(?:first and last )?name|street address|postal address|home address|date of birth|phone number)\b'
+                      # Issue 199: Addressvitt asks for the contact point or campaign reference in Italian.
+                      r'|\b(?:pu(?:ò|o)|potrebbe|potete) indicarci\b[^.!?;]{0,120}?\b(?:recapito|indirizzo|e-?mail|numero di telefono|data di nascita|riferimento)\b'),
     # A deadline followed by the confirmation URL, even without the word "link" (#199, #251).
     # A URL elsewhere in the sentence may just point to a privacy policy.
     ('click_link', r'\bplease (?:confirm|verify)(?: your request)? within (?:the next )?\d{1,3} (?:minutes?|hours?|days?) *: *<?https?://'),
@@ -225,6 +243,7 @@ REPLY_RULES = [
                   r'(?: (?:in|on|within) (?:our|its|their) (?:systems?|records|databases?|files))?(?= *(?:[.!?;]|$))'),
     ('no_record', NOTHING_LOCATED),
     ('no_record', NOTHING_IN_GERMAN),
+    ('no_record', NOTHING_MATCHED_IN_GERMAN),
     ('done', DELETED_IN_TURKISH),
     ('no_record', NOTHING_IN_TURKISH),
     ('done', r'\b(?:this|your request) (?:was|has been) actioned(?: on \d[\d/.-]*)?(?= *(?:[.!?;]|$))'),
@@ -234,7 +253,7 @@ REPLY_RULES = [
     ('no_record', r'\b(?:found no|did not (?:locate|find)|(?:were|are|was|is|am) unable to (?:locate|find)|could not (?:find|locate)|no records? (?:matching|found|were found|was found))\b[^.!?]{0,120}\b(?:records?|information|data|match)|\b(?:have|has|hold|holds) no (?:personal )?(?:records?|data|information)\b|\b(?:provided|returned|produced) no (?:results|matches)\b|\bnot (?:found|located) (?:in|on|within) our (?:systems?|records|databases?|files|platforms?|(?:web)?sites?|services?)\b|\bnothing (?:matched|was found)\b|\b(?:(?:do|does) not|don[\'’]?t|doesn[\'’]?t) (?:have|hold) (?:any )?(?:of your )?(?:records?|data|(?:personal )?information)\b[^.!?]{0,60}\b(?:about|on|for|matching|associated)\b(?!\s+(?:your|the|this|that) (?:request|enquiry|inquiry|ticket)\b)(?![^.!?]*\byet\b)'
                   # "... any personal data relating to you (in its database)", or "matching the identifiers you provided (email
                   # address)", and the sentence ends: not "for longer than needed", "other than ..." or "in our marketing database".
-                  r'|\b(?:do|does) not (?:currently )?(?:have|hold|store|possess) any (?:personal )?(?:data|information|records?) (?:matching|associated with|relating to|concerning|about) (?:you|the (?:identifiers|details|information|name|e-?mail address(?:es)?) you (?:provided|gave|sent|supplied))'
+                  r'|\b(?:do|does) not (?:currently )?(?:have|hold|store|possess) any (?:personal )?(?:data|information|records?) (?:matching|associated with|relating to|concerning|about) (?:you|(?:this|the) (?:individual|person|consumer|data subject)|the (?:identifiers|details|information|name|e-?mail address(?:es)?) you (?:provided|gave|sent|supplied))'
                   r'(?: (?:in|on|within) (?:our|its|their) (?:systems?|records|databases?|files)| under (?:these|those|the (?:provided|given)) (?:identifiers|details))?(?: \([^().!?]{1,40}\))?(?= *(?:[.!?;]|$))'
                   # "We do not hold any of your data", and "the information mentioned in your message cannot be found in our database".
                   # What cannot be found is what you gave them, and the sentence ends there: "information about your request cannot be
@@ -272,6 +291,13 @@ REPLY_RULES = [
                   r'(?: or (?:that )?(?:includes?|contains?) (?:any of )?your (?:personal )?(?:data|information))?(?= *(?:[.!?;]|$))'
                   r'|\b(?:do|does) not (?![^.!?;]{0,300}?\b(?:yet|so far|still)\b)(?:have|hold|maintain) (?:a|any) (?:[\w-]+ ){0,2}?records? that (?:can|could) be (?:located|found|identified|matched)\b'
                   r'[^.!?;]{0,120}?\b(?:using|with|from|based on) (?:the|your) (?:personal )?(?:identifiers|details|information) (?:you )?(?:provided|gave|supplied|sent)\b'),
+    # Issue 199: Blueprint Audiences' "audience data contains no names, email addresses, or other contact details" and
+    # "no means of verifying that any audience record relates to the individual(s) identified in your request". Data
+    # with nothing that points to a person is no record they can find. A condition or a search still going on leaves
+    # the request open.
+    ('no_record', LACKING + r'(?:'
+                  r'\baudience data contains no names,? e-?mail addresses?,? (?:or )?(?:any )?other contact details\b'
+                  r'|\bno means of (?:verifying|identifying|confirming) that any (?:[\w-]+ ){0,2}?record relates to (?:you|the individual(?:\(s\)|s)?)\b)'),
     # "Your information is not in our system", "there is no data stored in [company] with the email address provided" and
     # "the details you provided do not correspond to any records in our system" read as receipts, so the tool chased a
     # broker that had answered. Each names where they looked or what they looked with, and the sentence ends there: "not in
@@ -349,6 +375,11 @@ REPLY_RULES = [
                  r'(?:by (?:filling (?:out|in)|completing|submitting)|at|through|via|using) (?:a |the |our |this )?(?:privacy |verification )?(?:form|portal)\b'),
     ('received', r'^(?:just )?confirming that we got your (?:privacy |deletion )?request\b'
                  r'|\byour (?:privacy |deletion )?requests? will be reviewed and processed separately\b'),
+    # Issue 199: Deutsche Post Direkt's "in vorbezeichneter Angelegenheit bestätigen wir den Eingang Ihres Anliegens."
+    # It names no action yet, only that the letter arrived. A denial keeps it from counting.
+    ('received', r'\b(?:best(?:ä|ae)tigen wir|wir best(?:ä|ae)tigen)\b(?:(?!\bnicht\b)[^.!?;]){0,80}?'
+                 r'\beingang (?:ihres|ihrer|des|der) (?:anliegens?|antrags?|anschreibens?|schreibens?|anfrage|nachricht|e-?mail)\b'
+                 r'(?![^.!?;]{0,20}\bnicht\b)'),
     ('received', r'\b(?:received|receipt of|acknowledge|thank you for (?:contacting|your)|ticket|case (?:number|id)|(?:will|\'ll) (?:respond|review|process|get back|delete|remove|erase)|will be (?:deleted|removed|erased|suppressed|processed|completed)|(?:aim|try|strive) to (?:respond|reply|get back)|request has been (?:successfully )?(?:submitted|logged|created))\b'
                  r'|\b(?:not (?:been )?(?:completed|processed|finished) yet|(?:stays?|remains?) open|on file|in progress|pending|under review|being (?:processed|reviewed)|will (?:email|contact|notify|update|reach out to) you|will be in touch)\b'),
     # Issue 199: a help desk's agent wrote "Thank you for submitting! We will begin this process and let you know as soon as
