@@ -75,40 +75,95 @@ enum Plausible {
 }
 
 /// One email entry, one list, shared by the walkthrough and the Your details
-/// screen: the top address is the first one (letters sent from it, brokers
-/// reply there); the rest are the addresses brokers may hold. SwiftUI has no
-/// native sortable list control, so reorder is up/down arrow buttons.
+/// screen: the top address is the primary one (letters sent from it, brokers
+/// reply there); the rest are the addresses brokers may hold. The list is a
+/// native bordered, selectable List: drag a row, or select it and use the
+/// toolbar's Move Up / Move Down, to reorder; Remove (or Delete) takes a row out.
 struct EmailListControl: View {
     @Binding var entries: [String]
     @Binding var draft: String
     @State private var refusal = ""
+    @State private var selection: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Email addresses").font(.callout)
             HStack(spacing: 8) {
                 TextField("", text: $draft, prompt: Text("e.g. avery@example.com"))
+                    .onSubmit { add() }
                 Button("Add") { add() }
             }
-            ForEach(Array(entries.enumerated()), id: \.offset) { index, address in
-                HStack(spacing: 8) {
-                    Text(address).font(.callout)
-                    if index == 0 {
-                        Text("First").font(.caption).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                List(selection: $selection) {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { index, address in
+                        HStack(spacing: 8) {
+                            Text(address).font(.callout)
+                            if index == 0 {
+                                Text("Primary")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.secondary.opacity(0.12))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        .tag(address)
                     }
-                    Spacer()
-                    Button { move(index, by: -1) } label: { Image(systemName: "chevron.up") }
-                        .disabled(index == 0)
-                    Button { move(index, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .disabled(index == entries.count - 1)
-                    Button { entries.remove(at: index) } label: { Image(systemName: "trash") }
+                    .onMove(perform: move)
                 }
+                .listStyle(.bordered(alternatesRowBackgrounds: true))
+                .frame(height: listHeight)
+                toolbar
+            }
+            .focusable()
+            .onKeyPress(.delete) {
+                removeSelected()
+                return .handled
             }
             if !refusal.isEmpty {
                 Notice(kind: .warning, text: refusal).font(.caption)
             }
-            Text("The first address is where letters are sent from and brokers reply. Add each address once; use the arrows to make one first.")
+            Text("The first address is where letters are sent from and brokers reply. Add each address once; drag a row, or select it and use Move Up or Move Down, to make one first.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var listHeight: CGFloat {
+        entries.isEmpty ? 36 : min(196, CGFloat(entries.count) * 28 + 8)
+    }
+
+    private var selectedIndex: Int? {
+        selection.flatMap { entries.firstIndex(of: $0) }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            Button { moveSelected(by: -1) } label: {
+                Label("Move Up", systemImage: "chevron.up")
+            }
+            .buttonStyle(.borderless)
+            .disabled(selectedIndex.map { $0 == 0 } ?? true)
+            Button { moveSelected(by: 1) } label: {
+                Label("Move Down", systemImage: "chevron.down")
+            }
+            .buttonStyle(.borderless)
+            .disabled(selectedIndex.map { $0 == entries.count - 1 } ?? true)
+            Button { removeSelected() } label: {
+                Label("Remove", systemImage: "minus")
+            }
+            .buttonStyle(.borderless)
+            .disabled(selection == nil)
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color(NSColor.controlBackgroundColor))
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color(NSColor.separatorColor)).frame(height: 1)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color(NSColor.separatorColor)).frame(height: 1)
         }
     }
 
@@ -124,10 +179,21 @@ struct EmailListControl: View {
         draft = ""
     }
 
-    private func move(_ index: Int, by delta: Int) {
+    private func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        entries.move(fromOffsets: source, toOffset: destination)
+    }
+
+    private func moveSelected(by delta: Int) {
+        guard let index = selectedIndex else { return }
         let target = index + delta
         guard entries.indices.contains(target) else { return }
         entries.swapAt(index, target)
+    }
+
+    private func removeSelected() {
+        guard let index = selectedIndex else { return }
+        entries.remove(at: index)
+        selection = nil
     }
 }
 
