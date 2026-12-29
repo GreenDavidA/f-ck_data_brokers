@@ -577,7 +577,7 @@ def do_reply(state: State, ref: str | None = None, file: str | None = None) -> N
                              'Which request is this about (the req-... reference in the subject line; "find" with the company\'s name shows it)')
         number = prompts.menu_number(answer, len(maybe))
         ref = maybe[number - 1] if number else answer
-    result = replies.read_reply(state, ref, text)
+    result = replies.read_reply(state, ref, text, sender=inbound.saved_sender(Path(file)) if file else '')
     print('\n' + result['broker'] + ': ' + result['meaning'])
     if result['answer']:
         answer = result['answer']

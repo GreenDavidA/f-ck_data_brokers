@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import email
 import email.policy
+import email.utils
 import hashlib
 import html
 import imaplib
@@ -153,6 +154,11 @@ def own_domains(broker: Broker) -> set[str]:
     return found | {domain for domain in sites if not any(under(domain, base) for base in blocked)}
 
 
+def writes_for(broker: Broker, sender: str) -> bool:
+    """Whether an address is the broker's: at one of its own domains or, where its domain is one anyone can sign up at, its own address only."""
+    return bool(addresses.plain_domain(sender)) and (sender == (broker.get('email') or '').lower() or any(under(addresses.plain_domain(sender), domain) for domain in own_domains(broker)))
+
+
 def provider_domains(profile: Profile) -> set[str]:
     """The domains your own mail provider writes from: your addresses', your sending and reading servers' (mail.example.org
     is example.org's), and their sister domains."""
@@ -222,6 +228,58 @@ def fails_sender_checks(message: Message) -> bool:
     return bool(others and home) and not re.search(r'\bdmarc=(?:bestguess)?pass\b', top) and not any(registry.domains({'email': 'x@' + domain}) & home for domain in others)
 
 
+def vouched_sender(message: Message) -> str:
+    """The address a mail comes from, when your provider's own line at the top says DMARC passed for that address's own
+    domain. '' for anything less: no such line, another result, or a pass for some other domain."""
+    lines, senders = message.get_all('Authentication-Results') or [], message.get_all('From') or []
+    if not lines or len(senders) != 1 or len(email.utils.getaddresses([str(senders[0])])) != 1:
+        return ''
+    # A provider copies the envelope address into its line, and the sender chooses what is quoted in there: text in quotes
+    # is dropped, and a line that names a DMARC result more than once is not believed.
+    line = ' '.join(str(lines[0]).lower().split())
+    top = re.sub(r'\([^()]*\)', ' ', re.sub(r'"(?:[^"\\]|\\.)*"', ' ', line))
+    if line.count('dmarc=') != 1:
+        return ''
+    passed = re.search(r'(?:^|[;\s])dmarc=pass\b[^;]*?\sheader\.from="?([^\s;"]+)', top)
+    sender = addresses.sender(senders[0])
+    return sender if passed and under(addresses.plain_domain(sender), passed.group(1).strip('.')) else ''
+
+
+# The company's own numbers (issue 298). A later mail often names the request only by the number the company gave it.
+# Such a number is known to others too, and some are short, so it stands in for our reference only when all of this holds:
+# it was read from a mail about this request, from an address your provider vouched for; the new mail comes from that
+# same address, vouched for again, and has the number in its subject; and one open request holds it.
+def strong_number(number: object) -> bool:
+    """Whether a number is long and mixed enough that nobody meets it by chance: eight letters and digits or more after a
+    label such as "DSR-", at least four of them different, and not a date."""
+    core = re.sub(r'[^a-z0-9]', '', re.sub(r'^[a-z]{2,8}-(?=.*\d)', '', str(number).lower()))
+    date = re.fullmatch(r'(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:[0-2]\d|3[01])|(?:[0-2]\d|3[01]){2}(?:19|20)\d\d', core)
+    return len(core) >= 8 and len(set(core)) >= 4 and not date
+
+
+def accepted_numbers(request: Request) -> list[dict[str, str]]:
+    kept = request.get('numbers')
+    return [item for item in kept if isinstance(item, dict) and isinstance(item.get('number'), str) and isinstance(item.get('from'), str)] if isinstance(kept, list) else []
+
+
+def accept_number(request: Request, broker: Broker, number: str, sender: str) -> None:
+    """Keep a number the company gave this request, with the address that gave it: only the company's own address, or a
+    privacy-request platform's, and only that address can use it later. They stay on the request, so an address that
+    writes for many companies never carries a number from one request to another."""
+    if strong_number(number) and (writes_for(broker, sender) or platform(sender)):
+        item, kept = {'number': number, 'from': sender}, accepted_numbers(request)
+        if item not in kept and len(kept) < 20:
+            request['numbers'] = kept + [item]
+
+
+def numbered(sent: dict[str, Request], sender: str, subject: object) -> str:
+    """The one open request that holds a number in this subject from this very address; '' if none or several do."""
+    text = str(subject or '')
+    found = [ref for ref, request in sent.items() if sender and request['state'] not in CLOSED
+             and any(item['from'] == sender and strong_number(item['number']) and re.search(r'(?<![\w-])' + re.escape(item['number']) + r'(?![\w-])', text) for item in accepted_numbers(request))]
+    return found[0] if len(found) == 1 else ''
+
+
 def believed_bounce(profile: Profile, request: Request, broker: Broker, sender: str, full: str, forged: bool = False) -> bool:
     """Whether a bounce can be acted on. Anyone can write "mailer-daemon" in front of their own domain, so that alone
     proves nothing. It is believed when it carries the ID one of the request's letters went out with, which only your
@@ -266,6 +324,14 @@ def message_text(message: EmailMessage) -> str:
     part = message.get_body(('plain', 'html'))
     body = part.get_content() if part else ''
     return str(message['Subject'] or '') + '\n' + (html.unescape(re.sub(r'<[^<>]+>', ' ', body)) if part and part.get_content_subtype() == 'html' else body)[:replies.READ_LIMIT]
+
+
+def saved_sender(path: Path) -> str:
+    """The address a saved .eml comes from, when your provider's line in it vouches for that address; '' otherwise."""
+    try:
+        return vouched_sender(email.message_from_bytes(path.read_bytes(), policy=email.policy.default)) if path.suffix.lower() == '.eml' else ''
+    except Exception:  # headers no parser takes prove nothing, and the reply itself is still read
+        return ''
 
 
 def saved_reply(path: Path) -> str:
@@ -328,7 +394,13 @@ def read_message(state: State, profile: Profile, sent: dict[str, Request], mine:
     # A mail names the request by its reference, or by answering the ID its letter went out with. That is read here, off
     # the mail as downloaded, so it counts the same however the mail was picked out of the mailbox.
     threaded = answers_letter(sent[ref], quoted)
-    if how == 'domain' and ref not in full and not threaded and not (bounce and carries_sent_id(sent[ref], full)):
+    vouched = '' if bounce else vouched_sender(message)
+    by_number = numbered(sent, vouched, message['Subject']) == ref
+    if how == 'number' and ref not in full and not threaded and not by_number:
+        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
+                'meaning': 'Mail from ' + sender + ' quotes the number they gave your request, but your mail provider did not confirm that it comes from that address, so I changed nothing. '
+                           'Read it yourself; if it answers your request, paste it with "reply".'}
+    if how == 'domain' and ref not in full and not threaded and not by_number and not (bounce and carries_sent_id(sent[ref], full)):
         return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
                 'meaning': 'Mail came from ' + sender + ', the broker\'s own domain, but it does not name your request, so I changed nothing: it could be about something else, such as an account you hold with them. Read it yourself; if it answers your request, paste it with "reply".'}
     if forged and not bounce:
@@ -343,14 +415,14 @@ def read_message(state: State, profile: Profile, sent: dict[str, Request], mine:
         return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': reads, 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
                 'meaning': 'Mail from ' + (sender or 'an unknown address') + ' looks like a delivery report, but it does not plainly say your letter could not be delivered, so I changed nothing. '
                            'Read it yourself; if it answers your request, paste it with "reply".'}
-    # From the broker's own domain, or, where that domain is one anyone can sign up at, from the broker's own address only.
-    own = own_domains(broker)
     # Answering the letter's ID counts exactly as quoting the reference does, and no more: both show the writer has seen the
     # letter, not which company is writing, since a letter that is passed on takes its ID along. So a platform that does
-    # either is read, and any other address is listed for you to read.
-    theirs = sender == (broker.get('email') or '').lower() or any(under(addresses.plain_domain(sender), domain) for domain in own) or platform(sender) and (ref in full or threaded)
+    # either is read, and any other address is listed for you to read. One that goes by the company's number must also name
+    # the company: a platform writes for many from one address.
+    theirs = writes_for(broker, sender) or platform(sender) and (ref in full or threaded or by_number and named_request(
+        state, {ref: sent[ref]}, str(message['From']) + '\n' + str(message['Subject']) + '\n' + body[:3000]) == ref)
     if bounce or addresses.plain_domain(sender) and theirs:
-        return replies.read_reply(state, ref, text, automatic=automatic)
+        return replies.read_reply(state, ref, text, automatic=automatic, sender=vouched)
     return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
 
 
@@ -411,7 +483,8 @@ def inbox(state: State, password: str | None = None, connect: Callable[..., imap
     answers a letter's Message-ID; all of it from the day the letter went out. It asks the server once for the list and
     once for the headers it matches on, and downloads only the messages it reads. A reply is acted on only when it comes
     from the broker's own mail domain and names the request, by its reference or by answering the Message-ID its letter
-    went out with, or is a bounce that names the address the letter goes to now and says the letter failed. Mail from
+    went out with, or carries in its subject a number the same address gave this request before and your provider vouches
+    for that address (see numbered), or is a bounce that names the address the letter goes to now and says the letter failed. Mail from
     the broker's domain that does not name the request, such as a receipt from a company you are also a customer of, and
     mail from any other address that answers a letter's Message-ID, is listed for you to read and changes nothing."""
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
@@ -441,6 +514,9 @@ def inbox(state: State, password: str | None = None, connect: Callable[..., imap
         ref = next((by_message_id[key] for key in thread_ids(thread) if key in by_message_id), None)
         if ref:
             return ref, 'thread', None
+        ref = numbered(sent, sender, subject)  # the number alone proves nothing: read_message checks the rest
+        if ref:
+            return ref, 'number', None
         sender_domain = addresses.plain_domain(sender)
         # The broker that takes its mail at the domain comes before one that only names it as a site.
         refs = next(filter(None, (list(dict.fromkeys(r for base, matching in known.items() if under(sender_domain, base)

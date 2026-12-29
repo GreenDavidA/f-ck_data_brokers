@@ -1031,8 +1031,9 @@ def one_email_only(profile: Profile, theirs: str, original: str) -> list[str]:
     return given if searched else []
 
 
-def read_reply(state: State, ref: str | None, text: str, automatic: bool = False) -> dict[str, Any]:
-    """Record a broker's reply and say what to do. Returns the answer to send, if there is one."""
+def read_reply(state: State, ref: str | None, text: str, automatic: bool = False, sender: str = '') -> dict[str, Any]:
+    """Record a broker's reply and say what to do. Returns the answer to send, if there is one. `sender` is the address it
+    came from, given only when your mail provider vouched for it: the number in the reply then counts from that address later."""
     profile = person.need_profile(state)
     if not str(text).strip():
         raise errors.Oops('That reply is empty. Paste what the broker wrote.')
@@ -1082,6 +1083,8 @@ def read_reply(state: State, ref: str | None, text: str, automatic: bool = False
         records.log(request, 'Their reference: ' + number + '.')
         request.setdefault('their_ref', number)
         result['their_ref'] = request['their_ref']
+    if number and sender:
+        inbound.accept_number(request, broker, number, sender)
     if broker.get('left_out') or not regions.allowed(state, request):
         # Keep receipts for old requests without reopening a form, following a redirect or drafting an answer.
         if kind in ('done', 'no_record', 'suppressed', 'bounced') and not settled:
