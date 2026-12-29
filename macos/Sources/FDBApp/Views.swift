@@ -99,6 +99,40 @@ struct ContentView: View {
     }
 }
 
+/// One tappable list row: leading icon (optional), title, trailing value or
+/// detail, chevron. Used for Dashboard widgets and stance rows alike.
+struct NavigationRow: View {
+    let title: String
+    var detail: String? = nil
+    var systemImage: String? = nil
+    var trailing: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.title3).foregroundStyle(.tint).frame(width: 32, height: 32)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(detail == nil && trailing == nil ? .body : .headline)
+                    if let detail {
+                        Text(detail).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                if let trailing {
+                    Text(trailing).foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct DashboardView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var records: Records
@@ -150,20 +184,8 @@ struct DashboardView: View {
                 if !widgets.isEmpty {
                     Section("Needs attention") {
                         ForEach(widgets) { widget in
-                            Button { navigate(widget.destination) } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: widget.systemImage)
-                                        .font(.title3).foregroundStyle(.tint).frame(width: 32, height: 32)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(widget.title).font(.headline)
-                                        Text(widget.detail).font(.callout).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                            NavigationRow(title: widget.title, detail: widget.detail,
+                                          systemImage: widget.systemImage) { navigate(widget.destination) }
                         }
                     }
                 }
@@ -201,16 +223,7 @@ struct DashboardView: View {
     }
 
     private func stanceRow(_ label: String, _ value: String, _ destination: String) -> some View {
-        Button { navigate(destination) } label: {
-            HStack {
-                Text(label)
-                Spacer()
-                Text(value).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        NavigationRow(title: label, trailing: value) { navigate(destination) }
     }
 
     private func runQuick(_ argv: [String]) {

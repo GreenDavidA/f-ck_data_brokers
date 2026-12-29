@@ -131,6 +131,77 @@ struct EmailListControl: View {
     }
 }
 
+/// One field, rendered once: the walkthrough's profile pages and ScreenView
+/// both use this. `labelAbove` puts the label over the control (the
+/// walkthrough's plain VStack); otherwise the control carries the label as
+/// its title (Form's grouped style). `clearable` adds the Clear button that
+/// sends "-" itself, for the profile screen's saved values.
+struct FieldControl: View {
+    let field: Field
+    @Binding var textValue: String
+    @Binding var toggleValue: Bool
+    var clearable = false
+    var labelAbove = false
+    var helpOverride: String? = nil
+
+    var body: some View {
+        if labelAbove {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(field.label).font(.callout)
+                control
+                helpText
+            }
+        } else {
+            control
+            helpText
+        }
+    }
+
+    @ViewBuilder
+    private var control: some View {
+        switch field.kind {
+        case .text:
+            if clearable {
+                HStack {
+                    TextField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
+                        .accessibilityLabel(field.label)
+                    Button("Clear") { textValue = "-" }
+                }
+            } else {
+                TextField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
+                    .accessibilityLabel(field.label)
+            }
+        case .secret:
+            SecureField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
+                .accessibilityLabel(field.label)
+        case .area:
+            VStack(alignment: .leading, spacing: 4) {
+                if !labelAbove { Text(field.label).font(.callout) }
+                TextEditor(text: $textValue).font(.system(.body, design: .monospaced)).frame(height: 120)
+            }
+        case .number:
+            TextField(labelAbove ? "" : field.label, text: $textValue, prompt: Text(field.placeholder))
+        case .toggle:
+            Toggle(labelAbove ? "" : field.label, isOn: $toggleValue)
+        case .choice(let options):
+            Picker(labelAbove ? "" : field.label, selection: $textValue) {
+                ForEach(options, id: \.self) { option in
+                    Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var helpText: some View {
+        if let helpOverride {
+            Text(helpOverride).font(.caption).foregroundStyle(.secondary)
+        } else if !field.help.isEmpty {
+            Text(field.help).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct ScreenView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var records: Records
@@ -212,42 +283,13 @@ struct ScreenView: View {
         Binding(get: { text[field.id] ?? field.def }, set: { text[field.id] = $0 })
     }
 
-    @ViewBuilder
     private func control(_ field: Field) -> some View {
-        switch field.kind {
-        case .text:
-            // On the profile screen, clearing a saved value is a button, not a
-            // typed "-": the app sends "-" itself, as the tool requires.
-            if screen.id == "setup-profile" && ["email2", "alias_domain", "country", "city", "region"].contains(field.id) {
-                HStack {
-                    TextField(field.label, text: binding(field), prompt: Text(field.placeholder))
-                        .accessibilityLabel(field.label)
-                    Button("Clear") { binding(field).wrappedValue = "-" }
-                }
-            } else {
-                TextField(field.label, text: binding(field), prompt: Text(field.placeholder)).accessibilityLabel(field.label)
-            }
-        case .secret:
-            SecureField(field.label, text: binding(field), prompt: Text(field.placeholder)).accessibilityLabel(field.label)
-        case .area:
-            VStack(alignment: .leading, spacing: 4) {
-                Text(field.label).font(.callout)
-                TextEditor(text: binding(field)).font(.system(.body, design: .monospaced)).frame(height: 120)
-            }
-        case .number:
-            TextField(field.label, text: binding(field), prompt: Text(field.placeholder))
-        case .toggle:
-            Toggle(field.label, isOn: Binding(get: { toggles[field.id] ?? field.defOn }, set: { toggles[field.id] = $0 }))
-        case .choice(let options):
-            Picker(field.label, selection: binding(field)) {
-                ForEach(options, id: \.self) { option in
-                    Text(option.isEmpty ? "(leave blank)" : option).tag(option)
-                }
-            }
-        }
-        if !field.help.isEmpty {
-            Text(field.help).font(.caption).foregroundStyle(.secondary)
-        }
+        FieldControl(field: field,
+                     textValue: binding(field),
+                     toggleValue: Binding(get: { toggles[field.id] ?? field.defOn },
+                                          set: { toggles[field.id] = $0 }),
+                     clearable: screen.id == "setup-profile"
+                        && ["email2", "alias_domain", "country", "city", "region"].contains(field.id))
     }
 
     private func run() {

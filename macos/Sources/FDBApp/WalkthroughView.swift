@@ -6,6 +6,35 @@
 
 import SwiftUI
 
+/// The wizard pane's header, shared by the step panes and the details pages:
+/// overall progress, then icon, title and blurb.
+struct WalkthroughHeader: View {
+    let completed: Int
+    let total: Int
+    var pageText: String? = nil
+    let icon: String
+    let title: String
+    let blurb: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: Double(completed), total: Double(total))
+                Text("\(completed) of \(total) done" + (pageText.map { " · \($0)" } ?? ""))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.title).foregroundStyle(.tint).frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.title2.bold())
+                    Text(blurb).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
 struct WalkthroughView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var records: Records
@@ -155,19 +184,8 @@ struct WalkthroughView: View {
                 profileForm
             } else {
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))
-                        Text("\(completedCount) of \(WalkthroughStep.allCases.count) done")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 12) {
-                        Image(systemName: ScreenIcon.forID(step.destination))
-                            .font(.title).foregroundStyle(.tint).frame(width: 36, height: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(step.title).font(.title2.bold())
-                            Text(step.blurb).font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
+                    WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
+                                      icon: ScreenIcon.forID(step.destination), title: step.title, blurb: step.blurb)
                     Text(step.detail).font(.callout)
                     Spacer()
                     HStack(spacing: 12) {
@@ -199,19 +217,9 @@ struct WalkthroughView: View {
     private var profileForm: some View {
         let page = Self.profilePages[min(profilePage, Self.profilePages.count - 1)]
         return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))
-                Text("\(completedCount) of \(WalkthroughStep.allCases.count) done · page \(profilePage + 1) of \(Self.profilePages.count)")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                Image(systemName: ScreenIcon.forID("setup-profile"))
-                    .font(.title).foregroundStyle(.tint).frame(width: 36, height: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your details").font(.title2.bold())
-                    Text(page.title).font(.callout).foregroundStyle(.secondary)
-                }
-            }
+            WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
+                              pageText: "page \(profilePage + 1) of \(Self.profilePages.count)",
+                              icon: ScreenIcon.forID("setup-profile"), title: "Your details", blurb: page.title)
             VStack(alignment: .leading, spacing: 14) {
                 if profilePage == 0 {
                     profileControl(YouScreens.profile.fields.first { $0.id == "name" }!)
@@ -290,33 +298,12 @@ struct WalkthroughView: View {
         }
     }
 
-    @ViewBuilder
     private func profileControl(_ field: Field, helpOverride: String? = nil) -> some View {
-        // Explicit label above each control: a bare TextField shows its label
-        // only as placeholder text, which disappears once typed in.
-        VStack(alignment: .leading, spacing: 4) {
-            Text(field.label).font(.callout)
-            switch field.kind {
-            case .text, .number:
-                TextField("", text: profileBinding(field), prompt: Text(field.placeholder))
-            case .choice(let options):
-                Picker("", selection: profileBinding(field)) {
-                    ForEach(options, id: \.self) { option in
-                        Text(option.isEmpty ? "(leave blank)" : option).tag(option)
-                    }
-                }
-            case .toggle:
-                Toggle("", isOn: Binding(get: { profileToggles[field.id] ?? field.defOn },
-                                         set: { profileToggles[field.id] = $0 }))
-            default:
-                EmptyView()
-            }
-            if let helpOverride {
-                Text(helpOverride).font(.caption).foregroundStyle(.secondary)
-            } else if !field.help.isEmpty {
-                Text(field.help).font(.caption).foregroundStyle(.secondary)
-            }
-        }
+        FieldControl(field: field,
+                     textValue: profileBinding(field),
+                     toggleValue: Binding(get: { profileToggles[field.id] ?? field.defOn },
+                                          set: { profileToggles[field.id] = $0 }),
+                     labelAbove: true, helpOverride: helpOverride)
     }
 
     private func saveProfile() {
