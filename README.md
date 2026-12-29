@@ -368,6 +368,7 @@ Pick where you live in setup. The tool uses that choice to select local brokers 
 | Spain | GDPR, Articles 17, 19 and 21, with [Ley Orgánica 3/2018](https://www.boe.es/eli/es/lo/2018/12/05/3) | [Agencia Española de Protección de Datos (AEPD)](https://www.aepd.es/preguntas-frecuentes/13-reclamaciones-ante-aepd-y-ante-otros-organismos-competentes/FAQ-1303-puedo-interponer-una-reclamacion-respecto-al-ejercicio-de-los-derechos-de-proteccion-de-datos) |
 | Austria | GDPR, Articles 17, 19 and 21 | [Österreichische Datenschutzbehörde (DSB)](https://dsb.gv.at/eingabe-an-die-dsb/beschwerde) |
 | Netherlands | GDPR, Articles 17, 19 and 21 | [Autoriteit Persoonsgegevens (AP)](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap) |
+| France | GDPR, Articles 17, 19 and 21 | [CNIL](https://www.cnil.fr/fr/plaintes) |
 | United Kingdom | UK GDPR, Articles 17, 19 and 21 | Information Commission's Office (ICO) |
 | Brazil | LGPD, Article 18 | ANPD |
 | Australia | Privacy Act 1988, Australian Privacy Principles 7 and 11 | Office of the Australian Information Commissioner |
@@ -441,6 +442,8 @@ Pick where you live in setup. The tool uses that choice to select local brokers 
 **In Austria?** Choose Austria for the EU broker list and the English GDPR letter. The [DSB explains how to file a complaint in German](https://dsb.gv.at/eingabe-an-die-dsb/beschwerde). For personally addressed advertising mail, `more` explains who receives your details if you join the [WKO Robinsonliste](https://www.wko.at/robinsonliste).
 
 **In the Netherlands?** Choose Netherlands for the EU broker list and the English GDPR letter. The AP explains how to file a complaint [in Dutch](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap) and [in English](https://www.autoriteitpersoonsgegevens.nl/en/submitting-a-tip-off-or-a-complaint-to-the-ap). For unsolicited addressed advertising mail, `more` explains who receives your details if you register with [Postfilter](https://postfilter.nl/over-postfilter).
+
+**In France?** Choose France for the EU broker list and the English GDPR letter. The CNIL explains how to file a complaint [in French](https://www.cnil.fr/fr/plaintes).
 
 **Letters in German.** If you live in the EEA or Austria, run `python fuck_data_brokers.py setup --language de`. First letters to brokers marked as German-speaking then use the [reviewed German text](docs/german-letter-review.md), and unsent ones are written again. Every other broker still gets English, and so do reminders, answers and forms for now. Most replies in German come back as `unclear`, so read those yourself. `setup --language en` switches back.
 
