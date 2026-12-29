@@ -112,7 +112,7 @@ class GermanLetterTests(FdbCase):
         self.live_in('spain')  # its letter cites the Spanish act, which the German text does not
         with self.assertRaises(errors.Oops) as refused:
             commands.do_language(self.state, 'de')
-        self.assertIn('the European Union, Austria or the Netherlands', str(refused.exception))
+        self.assertIn('the European Union, Austria, the Netherlands or Sweden', str(refused.exception))
 
     def test_another_law_or_a_platform_stays_in_english(self):
         broker = self.state['brokers']['more-adressen']
