@@ -86,11 +86,11 @@ struct WalkthroughView: View {
         return "Not done"
     }
 
-    private func statusIcon(_ status: String) -> String {
+    private func statusIcon(_ status: String, isSelected: Bool) -> String {
         switch status {
         case "Done": return "checkmark.circle.fill"
         case "Skipped": return "arrow.forward.circle"
-        default: return "circle"
+        default: return isSelected ? "circle.fill" : "circle"
         }
     }
 
@@ -164,8 +164,9 @@ struct WalkthroughView: View {
             List(selection: $selectedStep) {
                 ForEach(WalkthroughStep.allCases) { listed in
                     HStack(spacing: 8) {
-                        Image(systemName: statusIcon(status(of: listed)))
-                            .foregroundStyle(status(of: listed) == "Done" ? .green : .secondary)
+                        Image(systemName: statusIcon(status(of: listed), isSelected: listed == selectedStep))
+                            .foregroundStyle(status(of: listed) == "Done" ? .green
+                                : (listed == selectedStep ? Design.accent : .secondary))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(listed.title).font(.callout)
                             Text(status(of: listed)).font(.caption).foregroundStyle(.secondary)
