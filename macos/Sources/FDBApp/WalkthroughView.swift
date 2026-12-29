@@ -14,6 +14,10 @@ struct WalkthroughView: View {
     @State private var started = false
     @State private var selectedStep: WalkthroughStep? = .details
     @State private var openingScreen = false
+    // The details step is a form in the wizard pane, not a sheet: its fields live here.
+    @State private var profileText: [String: String] = [:]
+    @State private var profileRefusal = ""
+    @State private var profileResult = ""
 
     private var stepIndex: Int {
         WalkthroughStep.allCases.firstIndex(of: selectedStep ?? .details) ?? 0
@@ -90,13 +94,17 @@ struct WalkthroughView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 520)
             HStack(spacing: 12) {
-                Button("Skip setup") {
+                Button("Skip for now") {
                     config.walkthroughDismissed = true
                     config.showWalkthrough = false
                 }
                 Button("Get started") { started = true }
                     .buttonStyle(.borderedProminent)
             }
+            Text("Skipping leaves the Dashboard empty until you set up your details — you can reopen setup any time from Settings.")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 520)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -125,41 +133,145 @@ struct WalkthroughView: View {
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 240, ideal: 256, max: 320)
         } detail: {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))
-                    Text("\(completedCount) of \(WalkthroughStep.allCases.count) done")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                HStack(spacing: 12) {
-                    Image(systemName: ScreenIcon.forID(step.destination))
-                        .font(.title).foregroundStyle(.tint).frame(width: 36, height: 36)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(step.title).font(.title2.bold())
-                        Text(step.blurb).font(.callout).foregroundStyle(.secondary)
+            if step == .details {
+                // The first step is the prerequisite for everything else, so it gets its
+                // fields here instead of a sheet: no Skip, only Exit (back to the
+                // Dashboard) or Next (save, then move on).
+                profileForm
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))
+                        Text("\(completedCount) of \(WalkthroughStep.allCases.count) done")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                }
-                Text(step.detail).font(.callout)
-                Spacer()
-                HStack(spacing: 12) {
-                    if stepIndex > 0 {
-                        Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
-                            .buttonStyle(.borderless)
+                    HStack(spacing: 12) {
+                        Image(systemName: ScreenIcon.forID(step.destination))
+                            .font(.title).foregroundStyle(.tint).frame(width: 36, height: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(step.title).font(.title2.bold())
+                            Text(step.blurb).font(.callout).foregroundStyle(.secondary)
+                        }
                     }
+                    Text(step.detail).font(.callout)
                     Spacer()
-                    Button(status(of: step) == "Done" ? "Next" : "Skip this step") { advance() }
-                    Button(step.actionTitle) { openingScreen = true }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                    HStack(spacing: 12) {
+                        if stepIndex > 0 {
+                            Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
+                                .buttonStyle(.borderless)
+                        }
+                        Spacer()
+                        Button(status(of: step) == "Done" ? "Next" : "Skip this step") { advance() }
+                        Button(step.actionTitle) { openingScreen = true }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                    }
                 }
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .sheet(isPresented: $openingScreen) {
             if let screen = Catalog.screens.first(where: { $0.id == step.destination }) {
                 ScreenView(tool: tool, records: records, screen: screen)
                     .frame(minWidth: 560, minHeight: 480)
+            }
+        }
+    }
+
+    // MARK: Details, inline
+
+    private var profileForm: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: Double(completedCount), total: Double(WalkthroughStep.allCases.count))
+                Text("\(completedCount) of \(WalkthroughStep.allCases.count) done")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                Image(systemName: ScreenIcon.forID("setup-profile"))
+                    .font(.title).foregroundStyle(.tint).frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your details").font(.title2.bold())
+                    Text(WalkthroughStep.details.blurb).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(YouScreens.profile.fields) { field in profileControl(field) }
+            }
+            .frame(maxWidth: 560)
+            Spacer()
+            if !profileRefusal.isEmpty {
+                Label(profileRefusal, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            }
+            if !profileResult.isEmpty {
+                Label(profileResult, systemImage: "checkmark.circle").foregroundStyle(.green)
+            }
+            HStack(spacing: 12) {
+                Button("Exit") {
+                    config.walkthroughDismissed = true
+                    config.showWalkthrough = false
+                }
+                .buttonStyle(.borderless)
+                Spacer()
+                if tool.busy { ProgressView().controlSize(.small) }
+                Button("Next") { saveProfile() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(tool.busy)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { seedProfile() }
+    }
+
+    private func seedProfile() {
+        if profileText.isEmpty {
+            for field in YouScreens.profile.fields where field.kind != .toggle {
+                profileText[field.id] = field.def
+            }
+        }
+    }
+
+    private func profileBinding(_ field: Field) -> Binding<String> {
+        Binding(get: { profileText[field.id] ?? field.def }, set: { profileText[field.id] = $0 })
+    }
+
+    @ViewBuilder
+    private func profileControl(_ field: Field) -> some View {
+        switch field.kind {
+        case .text, .number:
+            TextField(field.label, text: profileBinding(field), prompt: Text(field.placeholder))
+        case .choice(let options):
+            Picker(field.label, selection: profileBinding(field)) {
+                ForEach(options, id: \.self) { option in
+                    Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+                }
+            }
+        default:
+            EmptyView()
+        }
+        if !field.help.isEmpty {
+            Text(field.help).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func saveProfile() {
+        let values = Values(text: profileText, toggles: [:])
+        profileRefusal = YouScreens.profile.check(values) ?? ""
+        if !profileRefusal.isEmpty { profileResult = ""; return }
+        profileResult = ""
+        let built = YouScreens.profile.build(values, records.facts)
+        Task {
+            let result = await tool.run(built.argv, stdin: built.stdin)
+            records.refresh()
+            if result.ok, let summary = summary, WalkthroughStep.details.isDone(summary: summary, mail: mail) {
+                selectedStep = .list
+            } else if result.ok {
+                profileResult = "Saved, but the location still needs a valid pick — choose one and try Next again."
+            } else {
+                profileRefusal = "It stopped (exit \(result.status)) — its words are in the Log."
             }
         }
     }
