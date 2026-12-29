@@ -344,27 +344,29 @@ struct WalkthroughView: View {
                                             "city": profileText["city"] ?? ""]
                     }
                 }))
-            if sameAsMailing {
-                Text("This gives the location: " + (Places.names[Places.jurisdictionKey(
-                    country: profileText["country"] ?? "", region: profileText["region"] ?? "")] ?? ""))
-                    .font(.callout).foregroundStyle(.secondary)
-                Text("Untick to give a different jurisdiction — for example, if you mail from one place but live in another.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
+            // The controls stay on screen either way — disabled, not hidden,
+            // so nothing shifts when the toggle changes.
+            VStack(alignment: .leading, spacing: 14) {
                 ForEach(["country", "region", "city"], id: \.self) { id in
                     if let field = YouScreens.profile.fields.first(where: { $0.id == id }) {
                         jurisdictionControl(field)
                     }
                 }
-                Text("This gives the location: " + (Places.names[Places.jurisdictionKey(
-                    country: jurisdictionText["country"] ?? "", region: jurisdictionText["region"] ?? "")] ?? ""))
-                    .font(.callout).foregroundStyle(.secondary)
             }
+            .disabled(sameAsMailing)
         }
     }
 
+    /// The country the region label, help and list follow: the mailing one
+    /// while the two are the same, the separate one otherwise.
+    private var jurisdictionCountry: String {
+        sameAsMailing ? (profileText["country"] ?? "") : (jurisdictionText["country"] ?? "")
+    }
+
     private func jurisdictionBinding(_ field: Field) -> Binding<String> {
-        Binding(get: { jurisdictionText[field.id] ?? field.def }, set: { jurisdictionText[field.id] = $0 })
+        Binding(
+            get: { sameAsMailing ? (profileText[field.id] ?? field.def) : (jurisdictionText[field.id] ?? field.def) },
+            set: { jurisdictionText[field.id] = $0 })
     }
 
     private func jurisdictionControl(_ field: Field) -> some View {
@@ -372,9 +374,9 @@ struct WalkthroughView: View {
                      textValue: jurisdictionBinding(field),
                      toggleValue: Binding(get: { false }, set: { _ in }),
                      labelAbove: true,
-                     helpOverride: field.id == "region" ? RegionPrompt.help(for: jurisdictionText["country"] ?? "") : nil,
-                     labelOverride: field.id == "region" ? RegionPrompt.label(for: jurisdictionText["country"] ?? "") : nil,
-                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: jurisdictionText["country"] ?? "") : nil)
+                     helpOverride: field.id == "region" ? RegionPrompt.help(for: jurisdictionCountry) : nil,
+                     labelOverride: field.id == "region" ? RegionPrompt.label(for: jurisdictionCountry) : nil,
+                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: jurisdictionCountry) : nil)
     }
 
     private func seedProfile() {
