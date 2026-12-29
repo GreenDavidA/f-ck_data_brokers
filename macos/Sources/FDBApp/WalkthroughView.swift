@@ -214,11 +214,10 @@ struct WalkthroughView: View {
                     profileControl(YouScreens.profile.fields.first { $0.id == "name" }!)
                     profileControl(YouScreens.profile.fields.first { $0.id == "email" }!)
                     otherEmailSection
-                    if !otherEmails.isEmpty {
-                        // The CLI asks this only once a second address exists; the
-                        // toggle appears with the list, not before it.
-                        profileControl(YouScreens.profile.fields.first { $0.id == "reply_only" }!)
-                    }
+                    // "First address is new" is not asked during first-time setup:
+                    // it only matters once letters are written, and setup can be
+                    // re-run later from the sidebar, which redrafts them. The
+                    // toggle lives on the Your details screen there.
                     profileControl(YouScreens.profile.fields.first { $0.id == "alias_domain" }!,
                                    helpOverride: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above.")
                 } else {
@@ -301,7 +300,7 @@ struct WalkthroughView: View {
                     Button { otherEmails.remove(at: index) } label: { Image(systemName: "trash") }
                 }
             }
-            Text("Brokers may hold any of these addresses. Add each one separately.")
+            Text("Brokers may hold any of these addresses. Add each one separately. If your first address was made only for these requests, set that later on the Your details screen.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -355,7 +354,7 @@ struct WalkthroughView: View {
 
     private func saveProfile() {
         profileText["email2"] = otherEmails.joined(separator: ", ")
-        if otherEmails.isEmpty { profileToggles["reply_only"] = false }
+        profileToggles["reply_only"] = false  // never asked during first-time setup
         let values = Values(text: profileText, toggles: profileToggles)
         profileRefusal = YouScreens.profile.check(values) ?? ""
         if !profileRefusal.isEmpty { profileResult = ""; return }
