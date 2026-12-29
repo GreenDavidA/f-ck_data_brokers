@@ -6266,7 +6266,8 @@
    "email": "legal@frescodata.com",
    "name": "FrescoData LLC",
    "only": [
-    "thailand"
+    "thailand",
+    "vietnam"
    ],
    "rights_url": "https://www.frescodata.com/privacy-policy/",
    "source": "reported, with evidence",
@@ -6599,7 +6600,8 @@
    "name": "Latest Mailing Database",
    "only": [
     "bhutan",
-    "thailand"
+    "thailand",
+    "vietnam"
    ],
    "rights_url": "https://www.latestdatabase.com/opt-out",
    "source": "reported, with evidence",
@@ -7651,7 +7653,8 @@
    "only": [
     "bhutan",
     "nepal",
-    "thailand"
+    "thailand",
+    "vietnam"
    ],
    "rights_url": "https://techsalerator.com/dont-sell-my-data",
    "source": "reported, with evidence",
