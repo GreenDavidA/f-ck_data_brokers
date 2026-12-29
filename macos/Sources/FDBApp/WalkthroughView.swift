@@ -272,12 +272,22 @@ struct WalkthroughView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(tool.busy)
+                .disabled(tool.busy || !nextEnabled)
             }
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { seedProfile() }
+    }
+
+    /// Page 1 needs the CLI's two hard requirements before Next: a name with
+    /// a letter in it and at least one email in the list. Later pages are
+    /// optional (Where you live) or validated on save (place), as in the CLI.
+    /// The button stays disabled rather than popping an error on tap — the
+    /// macOS form convention, with the requirement stated in the help text.
+    private var nextEnabled: Bool {
+        profilePage != 0
+            || ((profileText["name"] ?? "").contains(where: { $0.isLetter }) && !emailEntries.isEmpty)
     }
 
     private func seedProfile() {

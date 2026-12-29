@@ -124,7 +124,7 @@ struct EmailListControl: View {
             if !refusal.isEmpty {
                 Notice(kind: .warning, text: refusal).font(.caption)
             }
-            Text("The first address is where letters are sent from and brokers reply. Add each address once; drag a row, or select it and use Move Up or Move Down, to make one first.")
+            Text("The first address is where letters are sent from and brokers reply. Add each address once; drag a row, or select it and use Move Up or Move Down, to make one first. At least one address is required.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
