@@ -112,18 +112,24 @@ class WorldEvidenceTests(unittest.TestCase):
             with self.subTest(p=p), self.assertRaises(errors.Oops):
                 batch.plan(dict(profile=p, brokers={}, requests={}))
         self.assertEqual(coverage.market(profile('eu', 'Österreich')), 'AT')
-        for p in [profile('netherlands', 'Belgium'), profile('netherlands', 'Germany'), profile('austria', 'Netherlands')]:
+        for p in [profile('netherlands', 'Belgium'), profile('netherlands', 'Germany'), profile('austria', 'Netherlands'), profile('sweden', 'Denmark'), profile('austria', 'Sweden')]:
             with self.subTest(p=p), self.assertRaises(errors.Oops):
                 coverage.market(p)
         self.assertEqual(coverage.choice('Netherlands'), {'place': 'netherlands'})
         for text in ('Nederland', 'The Netherlands', 'Holland', 'NL', 'nl'):
             self.assertEqual(coverage.choice(text), {'place': 'netherlands', 'batch_country': 'NL'}, text)
+        self.assertEqual(coverage.choice('Sweden'), {'place': 'sweden'})
+        for text in ('Sverige', 'SE', 'se'):
+            self.assertEqual(coverage.choice(text), {'place': 'sweden', 'batch_country': 'SE'}, text)
+        for p in [profile('sweden'), profile('sweden', 'Sverige'),
+                  profile('eu', 'Sweden'), profile('eu', 'Sverige')]:
+            self.assertEqual(coverage.market(p), 'SE', p)
         for p in [profile('netherlands'), profile('netherlands', 'Nederland'), profile('netherlands', 'The Netherlands'),
                   profile('eu', 'Netherlands'), profile('eu', 'Holland')]:  # the last two chose the EU before the Netherlands was a choice
             self.assertEqual(coverage.market(p), 'NL')
         self.assertEqual(coverage.market(profile('canada_other', 'Canada', 'NL')), 'CA')  # Newfoundland and Labrador, as before
-        for place, asked, code, same in [('netherlands', 'eu', 'NL', True), ('eu', 'netherlands', 'NL', True), ('eu', 'eu', 'DE', True), ('spain', 'eu', 'ES', True),
-                                         ('austria', 'eu', 'NL', False), ('netherlands', 'spain', 'NL', False), ('netherlands', 'austria', 'NL', False),
+        for place, asked, code, same in [('sweden', 'eu', 'SE', True), ('eu', 'sweden', 'SE', True), ('netherlands', 'eu', 'NL', True), ('eu', 'netherlands', 'NL', True), ('eu', 'eu', 'DE', True), ('spain', 'eu', 'ES', True),
+                                         ('sweden', 'norway', 'SE', False), ('austria', 'sweden', 'SE', False), ('austria', 'eu', 'NL', False), ('netherlands', 'spain', 'NL', False), ('netherlands', 'austria', 'NL', False),
                                          ('uk', 'eu', 'GB', False), ('eu', None, 'NL', False), ('netherlands', '', 'NL', False), ('us_other', 'oklahoma', 'US-OK', False),
                                          ('netherlands', ['eu'], 'NL', False), ('eu', {'netherlands': 1}, 'NL', False), ('netherlands', 7, 'NL', False)]:  # a damaged file is refused, not a crash
             self.assertEqual(coverage.same_home(place, asked, code), same, (place, asked, code))
@@ -297,7 +303,7 @@ class WorldBatchTests(FdbCase):
             review = mcp_server.call_tool('fdb_optout_all', {})
             mcp_server.call_tool('fdb_optout_all', {'action': 'draft', 'approved': review['review_code']})
 
-        for country, place, law in (('Netherlands', 'netherlands', 'nl_gdpr'), ('Austria', 'austria', 'at_gdpr'), ('Spain', 'spain', 'es_gdpr')):
+        for country, place, law in (('Netherlands', 'netherlands', 'nl_gdpr'), ('Austria', 'austria', 'at_gdpr'), ('Spain', 'spain', 'es_gdpr'), ('Sweden', 'sweden', 'se_gdpr')):
             with self.subTest(country=country), mock.patch.dict(os.environ, {'FDB_HOME': os.path.join(self.folder.name, place)}):
                 who = dict(name='Example Person', email='test@example.com', country=country)
                 mcp_server.call_tool('fdb_setup', dict(who, place='eu'))
@@ -320,7 +326,7 @@ class WorldBatchTests(FdbCase):
                 self.assertEqual(sorted(r['broker'] for r in requests.values()), sorted(before), 'nothing is thrown away or added')
                 self.assertTrue(all(regions.allowed(state, r) for r in requests.values()))
                 self.assertFalse(regions.allowed(state, dict(requests[overdue], batch_place=['eu'])), 'a damaged record is refused, not a crash')
-                # Austria and the Netherlands send the EU letter word for word, so a letter that went out takes their complaint route. Spain's letter differs.
+                # Austria, the Netherlands and Sweden send the EU letter word for word, so a letter that went out takes their complaint route. Spain's letter differs.
                 went_out = law if law in laws.EU_LETTER else 'gdpr'
                 self.assertEqual({ref: r['law'] for ref, r in requests.items() if r['sent_at']}, {overdue: went_out, refused: went_out})
                 unsent = [r for r in requests.values() if not r['sent_at']]

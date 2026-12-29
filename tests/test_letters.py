@@ -389,7 +389,7 @@ class LetterTests(FdbCase):
         self.assertEqual([word for word in postfilter.split() if word.startswith('https://')], ['https://postfilter.nl/over-postfilter'])
         self.assertFalse([step for step in steps if 'Robinson' in step], 'the Austrian and Spanish registers are for those places')
         elsewhere = {'profile': None, 'brokers': {}, 'requests': {}}
-        for place in ('eu', 'austria', 'spain'):
+        for place in ('eu', 'austria', 'spain', 'sweden'):
             person.set_profile(elsewhere, 'Avery Exampleton', 'avery@example.com', '', '', '', place)
             self.assertFalse([step for step in person.more(elsewhere) if 'Postfilter' in step], place)
         ref = request['ref']
@@ -413,13 +413,38 @@ class LetterTests(FdbCase):
         self.assertEqual([word for word in complaint['how'].split() if word.startswith('https://')],
                          ['https://klachten.autoriteitpersoonsgegevens.nl', 'https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap', 'https://wetten.overheid.nl/BWBR0040940'])
         self.assertEqual(self.state['mail'], [])
-        for place, law in (('eu', 'gdpr'), ('austria', 'at_gdpr'), ('spain', 'es_gdpr')):  # their routes have no period that starts with the answer
+        for place, law in (('eu', 'gdpr'), ('austria', 'at_gdpr'), ('spain', 'es_gdpr'), ('sweden', 'se_gdpr')):  # their routes have no period that starts with the answer
             other = self.sent_request(place)
             self.assertEqual(other['law'], law)
             self.assertNotIn(laws.REGULATOR[law][1], replies.read_reply(self.state, other['ref'], 'Your request has been denied.')['meaning'], place)
         settled = self.sent_request('netherlands')
         replies.read_reply(self.state, settled['ref'], 'Your data has been deleted.')
         self.assertNotIn('Uitvoeringswet', replies.read_reply(self.state, settled['ref'], 'Your request has been denied.')['meaning'], 'nothing is left to complain about')
+
+    def test_sweden_keeps_the_gdpr_letter_and_names_the_imy(self):
+        self.assertEqual(laws.PLACES['sweden'], ('Sweden', 'se_gdpr'))
+        request = self.sent_request('sweden')
+        self.assertEqual(request['law'], 'se_gdpr')
+        self.assertIn(laws.LAW_TEXT['gdpr'], request['body'])
+        self.assertIn(laws.LAW_TEXT['gdpr'], templates.form_text(self.state['profile'], request['law'], request['ref']))
+        self.assertEqual((laws.LAW_NAME['se_gdpr'], laws.DEADLINE_DAYS['se_gdpr']), (laws.LAW_NAME['gdpr'], 30))
+        self.assertNotIn('@', laws.REGULATOR['se_gdpr'][1], 'no email address in the complaint route: the leak check flags a real one')
+        steps = ' '.join(person.more(self.state))
+        for words in ('reklamspärr', 'statenspersonadressregister.se', 'NIX-Telefon', 'nixtelefon.org', 'NIX adresserat', 'swedma.se', '3 months'):
+            self.assertIn(words, steps)
+        self.assertNotIn('Postfilter', steps)
+        self.assertNotIn('Robinsonliste', steps)
+        ref = request['ref']
+        for _ in range(2):
+            answer = replies.read_reply(self.state, ref, 'Your request has been denied.')['answer']
+            tracker.mark_sent(self.state, [ref])
+        self.assertIn('Integritetsskyddsmyndigheten', answer['body'])
+        request['notice_due'] = 1
+        complaint, = tracker.chase(self.state)['complaints']
+        self.assertIn('IMY', complaint['regulator'])
+        for words in ('cannot be anonymous', 'allmän handling', 'skyddade personuppgifter', 'cookies', 'credit reference', 'Finansinspektionen', 'https://www.imy.se/en/', 'https://www.imy.se/privatperson/', 'Lag (2018:218)'):
+            self.assertIn(words, complaint['how'])
+        self.assertEqual(self.state['mail'], [])
 
     def test_western_balkans_ukraine_and_moldova_requests(self):
         cases = [
