@@ -105,7 +105,7 @@ struct EmailListControl: View {
                 }
             }
             if !refusal.isEmpty {
-                Text(refusal).font(.caption).foregroundStyle(.orange)
+                Notice(kind: .warning, text: refusal).font(.caption)
             }
             Text("The first address is where letters are sent from and brokers reply. Add each address once; use the arrows to make one first.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -227,10 +227,8 @@ struct ScreenView: View {
                 if screen.id == "send" && records.facts.warningNeeded {
                     // D2: the warning is a banner only — no confirmation, no extra field. First letters
                     // are held until the warning is answered once on the Write letters screen; follow-ups still go.
-                    Label("Some of these companies may not have you yet. This letter gives them your name and email. "
-                        + "New first letters will be held until you answer this once on the Write letters screen; follow-ups still go.",
-                        systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                    Notice(kind: .warning, text: "Some of these companies may not have you yet. This letter gives them your name and email. "
+                        + "New first letters will be held until you answer this once on the Write letters screen; follow-ups still go.")
                 }
             }
             Section("Your answers") {
@@ -247,7 +245,7 @@ struct ScreenView: View {
                 }
             }
             Section {
-                if !refusal.isEmpty { Label(refusal, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if !refusal.isEmpty { Notice(kind: .warning, text: refusal) }
                 HStack {
                     Button { run() } label: {
                         Label("Run", systemImage: "play.fill")
@@ -259,8 +257,7 @@ struct ScreenView: View {
                     Spacer()
                 }
                 if !lastRun.isEmpty {
-                    Label(lastRun, systemImage: lastOK ? "checkmark.circle" : "xmark.circle")
-                        .foregroundStyle(lastOK ? .green : .red)
+                    Notice(kind: lastOK ? .success : .error, text: lastRun)
                     if navigate != nil {
                         Button("Show in Log") { navigate?("log") }
                     }

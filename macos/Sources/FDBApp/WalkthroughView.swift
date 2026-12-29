@@ -239,10 +239,10 @@ struct WalkthroughView: View {
             .frame(maxWidth: 560)
             Spacer()
             if !profileRefusal.isEmpty {
-                Label(profileRefusal, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Notice(kind: .warning, text: profileRefusal)
             }
             if !profileResult.isEmpty {
-                Label(profileResult, systemImage: "checkmark.circle").foregroundStyle(.green)
+                Notice(kind: .success, text: profileResult)
             }
             HStack(spacing: 12) {
                 if profilePage == 0 {

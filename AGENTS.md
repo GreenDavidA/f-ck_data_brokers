@@ -111,6 +111,12 @@ Applications → right-click > Open.
   `state.json` defensively: an upstream rename must degrade to "cannot read",
   never to a crash or a wrong number.
 - **No UI codegen.** Screens are hand-designed against `contract/commands.json`.
+- **Shared controls first.** Before writing a control, field, header, row,
+  notice or other repeated UI, check whether one already exists
+  (`FieldControl`, `EmailListControl`, `WalkthroughHeader`, `NavigationRow`,
+  `Notice`) and reuse it; extract a shared control when a second use appears
+  instead of copying the first. A control that only ever has one caller may
+  stay local.
 - **Prose** (docs, user-facing strings): plain, concrete words — the house
   style of both the tool and these documents.
 
