@@ -303,6 +303,26 @@ class BrokerListTests(FdbCase):
         for name in ('CRIF GmbH (Austria, address publisher)', 'Dun & Bradstreet Austria GmbH', 'Liebetrau Listservice (RAD Rheinische Agentur für Direktmarketing GmbH)'):
             self.assertIn(name, looked_at)
 
+    def test_german_language_sellers_reported_on_issue_320(self):
+        registry.MORE_LIST = self.more
+        bundled = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8'))['brokers']
+        found, both = registry.read_more(), ['eu', 'switzerland']
+        for key, address, only, markets, business in (
+                ('more-gemini-direct-marketing-solutions', ('datenschutz', 'geminidirect.de'), ['eu'], ('DE',), False),
+                ('more-orthdirekt-listmanagement', ('datenschutz', 'spenderadressen.de'), ['eu'], ('DE',), False),
+                ('more-adpublisher-ag', ('datenschutz', 'adpublisher.com'), ['eu'], ('DE',), False),
+                ('more-inside-lead', ('service', 'inside-lead.com'), ['eu'], ('DE',), False),
+                ('more-vitalox-informationssysteme', ('datenschutz', 'vitalox.de'), ['eu'], ('DE',), False),
+                ('more-tt-online-marketing', ('datenschutz', 'trusted-traffic.de'), both, ('AT', 'CH', 'DE'), False),
+                ('more-interfon-adress', ('datenschutzbeauftragter', 'interfon-adress.de'), both, ('AT', 'CH', 'DE'), True)):
+            self.assertEqual(found[key], bundled[key], key)
+            self.assertEqual((tuple(found[key]['email'].split('@')), found[key]['only'], found[key].get('business', False)), (address, only, business), key)
+            for market in ('AT', 'CH', 'DE', 'SE'):
+                self.assertEqual(key in coverage.reviewed(market), market in markets, (key, market))
+        looked_at = json.loads(registry.MORE_LIST.read_text(encoding='utf-8'))['looked_at']
+        for name in ('eXotargets Data Network GmbH', 'PROLEAGION GmbH', 'Traffego GmbH', 'Smash Online GmbH', 'Green Heads Online-Performance GmbH'):
+            self.assertIn(name, looked_at)
+
     def test_vietnam_sellers(self):
         registry.MORE_LIST = self.more
         bundled = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8'))['brokers']

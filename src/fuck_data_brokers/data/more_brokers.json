@@ -3266,6 +3266,93 @@
    "business": true,
    "checked": "2026-12-29",
    "language": "de"
+  },
+  {
+   "name": "GEMINI DIRECT marketing solutions GmbH",
+   "email": "datenschutz@geminidirect.de",
+   "website": "https://geminidirect.de",
+   "rights_url": "https://geminidirect.de/datenschutz/",
+   "evidence": "https://geminidirect.de/agb",
+   "only": [
+    "eu"
+   ],
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "orthdirekt Listmanagement GmbH",
+   "email": "datenschutz@spenderadressen.de",
+   "website": "https://www.spenderadressen.de",
+   "rights_url": "https://www.spenderadressen.de/datenschutz.html",
+   "evidence": "https://www.spenderadressen.de/konditionen.html",
+   "only": [
+    "eu"
+   ],
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "adpublisher AG",
+   "email": "datenschutz@adpublisher.com",
+   "website": "https://www.adpublisher.com",
+   "rights_url": "https://www.adpublisher.com/",
+   "evidence": "https://www.adpublisher.com/",
+   "only": [
+    "eu"
+   ],
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "Inside Lead GmbH",
+   "email": "service@inside-lead.com",
+   "website": "https://www.inside-lead.com",
+   "rights_url": "https://www.inside-lead.com/",
+   "evidence": "https://www.inside-lead.com/",
+   "only": [
+    "eu"
+   ],
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "vitalox Informationssysteme GmbH",
+   "email": "datenschutz@vitalox.de",
+   "website": "https://www.vitalox.de",
+   "rights_url": "https://www.vitalox.de/datenschutz/",
+   "evidence": "https://www.vitalox.de/datenschutz/",
+   "only": [
+    "eu"
+   ],
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "TT Online Marketing GmbH",
+   "email": "datenschutz@trusted-traffic.de",
+   "website": "https://trusted-traffic.de",
+   "rights_url": "https://trusted-traffic.de/datenschutz/",
+   "evidence": "https://trusted-traffic.de/ueber-uns/",
+   "only": [
+    "eu",
+    "switzerland"
+   ],
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "interfon adress GmbH",
+   "email": "datenschutzbeauftragter@interfon-adress.de",
+   "website": "https://interfon-adress.de",
+   "rights_url": "https://interfon-adress.de/datenschutzerklaerung-adressverlag/",
+   "evidence": "https://interfon-adress.de/datenschutzerklaerung-adressverlag/",
+   "only": [
+    "eu",
+    "switzerland"
+   ],
+   "business": true,
+   "checked": "2026-12-29",
+   "language": "de"
   }
  ],
  "regional": {
@@ -4660,7 +4747,12 @@
   "ĐúngKhách": "Read 2026-12-27. It sells more than 450,000 Vietnamese company contact records, but its privacy-policy and terms links both point to the contact section and there is no readable privacy policy or rights request route.",
   "Liebetrau Listservice (RAD Rheinische Agentur für Direktmarketing GmbH)": "Read 2026-12-29. A German list broker that rents out other companies' customer addresses. Its consumer page asks who sent the mailing and passes the request on to the company that keeps the address, so a letter belongs with that company.",
   "CRIF GmbH (Austria, address publisher)": "Read 2026-12-29. It also passes addresses to clients for marketing, but takes every objection at the address it uses for credit reporting, which this tool does not cover.",
-  "Dun & Bradstreet Austria GmbH": "Tried 2026-12-29. Its 2022 notice says it trades addresses for advertising, but its current privacy page could not be read, so the address for requests is not confirmed."
+  "Dun & Bradstreet Austria GmbH": "Tried 2026-12-29. Its 2022 notice says it trades addresses for advertising, but its current privacy page could not be read, so the address for requests is not confirmed.",
+  "eXotargets Data Network GmbH": "Read 2026-12-29. Its privacy page says it has no address or marketing databases of its own, works with other companies' databases, and passes requests on to the company responsible.",
+  "PROLEAGION GmbH": "Read 2026-12-29. It sells consumer addresses from its own database, but its privacy page covers only visitors to its website and gives only a general address. Mesa Click and Now Marketing stayed out for the same reason.",
+  "Traffego GmbH": "Read 2026-12-29. It runs prize draws under its clients' brands and hands the entries to the client and to partners named when the person agrees. It says it sells no lists.",
+  "Smash Online GmbH": "Read 2026-12-29. It sends advertisers' emails to its own subscribers, and its privacy page says details go to named sponsors only when the person has agreed. Its pages do not say it sells or rents out the addresses.",
+  "Green Heads Online-Performance GmbH": "Read 2026-12-29. It sends advertisers' emails to its own subscribers, and its privacy page says details go to named sponsors only when the person has agreed. Its pages do not say it sells or rents out the addresses."
  },
  "dead": {
   "americantresurytaxsolutions@gmail.com": "Checked 2026-11-29. Gmail answers 550 5.1.1: the account does not exist. Texas lists it for American Treasury Tax Solutions; see \"found\".",

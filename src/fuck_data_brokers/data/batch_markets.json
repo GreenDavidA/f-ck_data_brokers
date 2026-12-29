@@ -625,6 +625,17 @@
         }
       ]
     },
+    "more-adpublisher-ag": {
+      "name": "adpublisher AG",
+      "sources": [
+        {
+          "markets": [
+            "DE"
+          ],
+          "url": "https://www.adpublisher.com/"
+        }
+      ]
+    },
     "more-adress-se": {
       "name": "Adress.se",
       "sources": [
@@ -2482,6 +2493,17 @@
         }
       ]
     },
+    "more-gemini-direct-marketing-solutions": {
+      "name": "GEMINI DIRECT marketing solutions GmbH",
+      "sources": [
+        {
+          "markets": [
+            "DE"
+          ],
+          "url": "https://geminidirect.de/agb"
+        }
+      ]
+    },
     "more-geno-media-circle": {
       "name": "Geno Media Circle GmbH",
       "sources": [
@@ -2666,6 +2688,40 @@
             "SE"
           ],
           "url": "https://infoserviceab.se/print-och-tryckeri/adresserad-direktreklam/adr-till-privatpersoner/"
+        }
+      ]
+    },
+    "more-inside-lead": {
+      "name": "Inside Lead GmbH",
+      "sources": [
+        {
+          "markets": [
+            "DE"
+          ],
+          "url": "https://www.inside-lead.com/"
+        }
+      ]
+    },
+    "more-interfon-adress": {
+      "name": "interfon adress GmbH",
+      "sources": [
+        {
+          "markets": [
+            "AT"
+          ],
+          "url": "https://interfon-adress.de/entscheider-in-oesterreich/"
+        },
+        {
+          "markets": [
+            "CH"
+          ],
+          "url": "https://interfon-adress.de/entscheider-in-der-schweiz/"
+        },
+        {
+          "markets": [
+            "DE"
+          ],
+          "url": "https://interfon-adress.de/datenschutzerklaerung-adressverlag/"
         }
       ]
     },
@@ -3650,6 +3706,17 @@
         }
       ]
     },
+    "more-orthdirekt-listmanagement": {
+      "name": "orthdirekt Listmanagement GmbH",
+      "sources": [
+        {
+          "markets": [
+            "DE"
+          ],
+          "url": "https://www.spenderadressen.de/adressen.html"
+        }
+      ]
+    },
     "more-panadress-marketing-intelligence": {
       "name": "panadress marketing intelligence GmbH",
       "sources": [
@@ -4322,6 +4389,19 @@
         }
       ]
     },
+    "more-tt-online-marketing": {
+      "name": "TT Online Marketing GmbH",
+      "sources": [
+        {
+          "markets": [
+            "AT",
+            "CH",
+            "DE"
+          ],
+          "url": "https://trusted-traffic.de/ueber-uns/"
+        }
+      ]
+    },
     "more-twentyci-data": {
       "name": "TwentyCi Data Ltd",
       "sources": [
@@ -4367,6 +4447,17 @@
             "GB"
           ],
           "url": "https://veriform.co.uk/privacy-policy.php"
+        }
+      ]
+    },
+    "more-vitalox-informationssysteme": {
+      "name": "vitalox Informationssysteme GmbH",
+      "sources": [
+        {
+          "markets": [
+            "DE"
+          ],
+          "url": "https://www.vitalox.de/datenschutz/"
         }
       ]
     },
