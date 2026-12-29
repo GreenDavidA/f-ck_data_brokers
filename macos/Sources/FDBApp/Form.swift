@@ -17,6 +17,9 @@ struct Field: Identifiable {
     /// Shown as a `*` on the label, so required-ness is visible before
     /// anyone tries to submit — the SwiftUI form convention.
     var required = false
+    /// For choice fields whose values are machine keys: what the user reads
+    /// instead of the key. The piped value stays the key.
+    var choiceLabels: [String: String] = [:]
 }
 
 struct Values {
@@ -294,7 +297,7 @@ struct FieldControl: View {
         case .choice(let options):
             Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
                 ForEach(options, id: \.self) { option in
-                    Text(option.isEmpty ? "(leave blank)" : option).tag(option)
+                    Text(option.isEmpty ? "(leave blank)" : (field.choiceLabels[option] ?? option)).tag(option)
                 }
             }
         }

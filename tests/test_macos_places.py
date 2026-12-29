@@ -21,8 +21,11 @@ def embedded_keys():
 
 class PlacesTests(unittest.TestCase):
     def test_embedded_keys_match_laws_places(self):
-        self.assertEqual(embedded_keys(), list(laws.PLACES),
+        # The set, not the order: the picker sorts by display name, so the
+        # embedded list keeps the CLI's order only as its source record.
+        self.assertEqual(set(embedded_keys()), set(laws.PLACES),
                          'Places.swift does not match laws.PLACES: regenerate it from the CLI source')
+        self.assertEqual(len(embedded_keys()), len(laws.PLACES), 'duplicate keys embedded')
 
     def test_embedded_names_match_laws_places(self):
         text = PLACES_SWIFT.read_text(encoding='utf-8')

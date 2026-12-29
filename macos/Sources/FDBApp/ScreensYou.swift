@@ -27,7 +27,8 @@ enum YouScreens {
             Field(id: "city", label: "Town, city or locality", kind: .text,
                   help: "Free text, as you use it; letters carry it and no format is checked."),
             Field(id: "place", label: "Location for your request", kind: .choice(Places.options),
-                  help: "One of the tool's place keys (D4), or blank to keep what is saved."),
+                  help: "Shown by name, saved as the tool's key (D4); blank keeps what is saved.",
+                  choiceLabels: Places.names),
         ],
         build: { v, _ in
             var answers = [v.v("name"), v.v("email"), v.v("email2")]

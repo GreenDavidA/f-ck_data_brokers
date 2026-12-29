@@ -167,5 +167,12 @@ enum Places {
 
     static func isValid(_ key: String) -> Bool { keys.contains(key) }
 
-    static var options: [String] { [""] + keys }
+    /// The picker values, sorted by display name — the CLI's dict order is
+    /// append history, not a presentation order. The values piped stay the
+    /// keys; only what the user reads is sorted.
+    static var options: [String] {
+        [""] + keys.sorted {
+            (names[$0] ?? $0).lowercased() < (names[$1] ?? $1).lowercased()
+        }
+    }
 }
