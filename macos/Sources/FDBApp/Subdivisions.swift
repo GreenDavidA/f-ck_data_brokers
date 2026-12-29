@@ -1,8 +1,10 @@
-// Region prefills, offered only where the CLI actually validates the answer
-// later: coverage.state_code (US) and coverage.resolve's province check
-// (Canada). Everywhere else the region stays free text, as in the CLI.
-// The US list is coverage.STATES, in display form; tests/test_macos_subdivisions.py
-// compares it with the CLI so an upstream change fails loudly. Canada's
+// Region prefills, offered only where a list removes a later ambiguity:
+// US states (coverage.state_code), Canadian provinces and territories
+// (coverage.resolve's province check), and the four China-region
+// disambiguations (regions.PLACES / COUNTRIES). Everywhere else the
+// region stays free text, as in the CLI. The US list is coverage.STATES,
+// in display form; tests/test_macos_subdivisions.py compares it (and the
+// China four) with the CLI so an upstream change fails loudly. Canada's
 // provinces and territories have no canonical list in the CLI (resolve only
 // names the outside-Quebec set), so this is the standard thirteen.
 
@@ -31,7 +33,10 @@ enum Subdivisions {
         "Yukon",
     ]
 
-    /// The prefill list for a country just entered, or nil for free text.
+    /// The four China regions, in display form (regions.PLACES keys).
+    static let china: [String] = ["China", "Hong Kong", "Macao", "Taiwan"]
+
+    /// The prefill list for the country just picked, or nil for free text.
     /// Matching mirrors RegionPrompt's country normalisation.
     static func options(for country: String) -> [String]? {
         let key = country.lowercased().replacingOccurrences(of: ".", with: "")
@@ -41,6 +46,8 @@ enum Subdivisions {
             return us
         case "ca", "can", "canada":
             return canada
+        case "china":
+            return china
         default:
             return nil
         }

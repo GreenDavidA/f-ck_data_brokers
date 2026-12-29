@@ -418,7 +418,7 @@ struct ScreenView: View {
                      toggleValue: Binding(get: { toggles[field.id] ?? field.defOn },
                                           set: { toggles[field.id] = $0 }),
                      clearable: screen.id == "setup-profile"
-                        && ["email2", "alias_domain", "country", "city", "region"].contains(field.id),
+                        && ["email2", "alias_domain", "city", "region"].contains(field.id),
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil,
                      subdivisionOptions: field.id == "region" ? Subdivisions.options(for: text["country"] ?? "") : nil)
     }

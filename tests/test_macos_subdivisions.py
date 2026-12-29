@@ -8,7 +8,7 @@ import re
 import unittest
 from pathlib import Path
 
-from fuck_data_brokers import coverage
+from fuck_data_brokers import coverage, regions
 
 ROOT = Path(__file__).resolve().parent.parent
 SUBDIVISIONS_SWIFT = ROOT / 'macos' / 'Sources' / 'FDBApp' / 'Subdivisions.swift'
@@ -17,7 +17,8 @@ SUBDIVISIONS_SWIFT = ROOT / 'macos' / 'Sources' / 'FDBApp' / 'Subdivisions.swift
 def embedded(name):
     text = SUBDIVISIONS_SWIFT.read_text(encoding='utf-8')
     start = text.index(f'static let {name}')
-    end = text.index('\n    ]', start)
+    start = text.index('= [', start) + 3  # past the type's own bracket
+    end = text.index(']', start)
     return re.findall(r'"([^"]+)"', text[start:end])
 
 
@@ -26,6 +27,11 @@ class SubdivisionsTests(unittest.TestCase):
         embedded_names = {name.lower().replace(' ', '_') for name in embedded('us')}
         self.assertEqual(embedded_names, set(coverage.STATES.values()),
                          'Subdivisions.swift US list does not match coverage.STATES')
+
+    def test_china_list_matches_regions_places(self):
+        embedded_names = {name.lower().replace(' ', '_') for name in embedded('china')}
+        self.assertEqual(embedded_names, set(regions.COUNTRIES),
+                         'Subdivisions.swift China list does not match regions.COUNTRIES')
 
     def test_canada_list_is_the_standard_thirteen(self):
         self.assertEqual(embedded('canada'), [
