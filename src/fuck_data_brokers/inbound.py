@@ -234,13 +234,17 @@ def vouched_sender(message: Message) -> str:
     lines, senders = message.get_all('Authentication-Results') or [], message.get_all('From') or []
     if not lines or len(senders) != 1 or len(email.utils.getaddresses([str(senders[0])])) != 1:
         return ''
-    # A provider copies the envelope address into its line, and the sender chooses what is quoted in there: text in quotes
-    # is dropped, and a line that names a DMARC result more than once is not believed.
+    # A provider copies the envelope address into its line, and the sender chooses what is quoted in there. Text in quotes and
+    # comments is dropped; a line where either stays open, that names DMARC more than once, or that is far longer than
+    # any provider writes, is not believed.
     line = ' '.join(str(lines[0]).lower().split())
-    top = re.sub(r'\([^()]*\)', ' ', re.sub(r'"(?:[^"\\]|\\.)*"', ' ', line))
-    if line.count('dmarc=') != 1:
+    # Gmail repeats the sender's own ARC results in a comment, a DMARC result among them: "arc=pass (i=1 ... dmarc=pass ...)".
+    if len(line) > 5000 or re.sub(r'\barc=\w+ \([^()]*\)', 'arc', line).count('dmarc=') != 1:
         return ''
-    passed = re.search(r'(?:^|[;\s])dmarc=pass\b[^;]*?\sheader\.from="?([^\s;"]+)', top)
+    top = re.sub(r'\([^()]*\)', ' ', re.sub(r'"(?:[^"\\]|\\.)*"', ' ', line))
+    if re.search(r'["()]', top):
+        return ''
+    passed = re.search(r'(?:^|;)\s*dmarc=pass(?=\s)(?:\s+(?!header\.from=)[\w.-]+=[^\s;]*)*\s+header\.from=([^\s;]+)(?:\s+[\w.-]+=[^\s;]*)*\s*(?:;|$)', top)
     sender = addresses.sender(senders[0])
     return sender if passed and under(addresses.plain_domain(sender), passed.group(1).strip('.')) else ''
 
@@ -250,11 +254,23 @@ def vouched_sender(message: Message) -> str:
 # it was read from a mail about this request, from an address your provider vouched for; the new mail comes from that
 # same address, vouched for again, and has the number in its subject; and one open request holds it.
 def strong_number(number: object) -> bool:
-    """Whether a number is long and mixed enough that nobody meets it by chance: eight letters and digits or more after a
-    label such as "DSR-", at least four of them different, and not a date."""
+    """Whether a number is one a system made up for a case, long and mixed enough that nobody meets it by chance: after a label
+    such as "DSR-", eight characters or more, letters and digits both, at least four of them different, and not a date.
+    Digits alone are as often a customer number, a phone number or a day, and those are in other mail from the company too."""
     core = re.sub(r'[^a-z0-9]', '', re.sub(r'^[a-z]{2,8}-(?=.*\d)', '', str(number).lower()))
-    date = re.fullmatch(r'(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:[0-2]\d|3[01])|(?:[0-2]\d|3[01]){2}(?:19|20)\d\d', core)
-    return len(core) >= 8 and len(set(core)) >= 4 and not date
+    date = re.match(r'(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:[0-2]\d|3[01])', core) or re.search(r'\d(?:jan|feb|m[aä]r|apr|ma[iy]|jun|jul|aug|sep|o[ck]t|nov|de[cz])[a-z]*\d', core)
+    return len(core) >= 8 and len(set(core)) >= 4 and bool(re.search('[a-z]', core) and re.search(r'\d', core)) and not date
+
+
+# How a mail has to introduce the number, both when it is kept and in a later subject: "(Ref PRV-...)", "Request ID: ...",
+# "your reference number is ...". A customer, order or account number is in the company's other mail too.
+NUMBER_LABEL = (r'(?i:(?<!customer[ -])(?<!account[ -])(?<!member[ -])(?<!membership[ -])(?<!client[ -])(?<!order[ -])(?<!user[ -])(?<!booking[ -])(?<!payment[ -])(?<!invoice[ -])(?<!subscription[ -])'
+                r'\b(?:(?:ref(?:erence)?|request|ticket|case|inquiry|enquiry|submission|incident|dsar|dsr)(?:\s?(?:number|no\.?|num|id))?|id)(?:\sis)?[\s:.#(\[-]{1,4})')
+OTHER_BUSINESS = r'(?i)\b(?:customer|account|order|orders|member|membership|invoice|payment|newsletter|subscription|booking|delivery|shipment|kunden\w*|bestell\w*|rechnung\w*)\b'
+
+
+def gives_number(text: object, number: str) -> bool:
+    return bool(re.search(NUMBER_LABEL + re.escape(number) + r'(?![\w-]|[./]\w)', str(text or '')))
 
 
 def accepted_numbers(request: Request) -> list[dict[str, str]]:
@@ -262,11 +278,11 @@ def accepted_numbers(request: Request) -> list[dict[str, str]]:
     return [item for item in kept if isinstance(item, dict) and isinstance(item.get('number'), str) and isinstance(item.get('from'), str)] if isinstance(kept, list) else []
 
 
-def accept_number(request: Request, broker: Broker, number: str, sender: str) -> None:
+def accept_number(request: Request, broker: Broker, number: str, sender: str, text: str) -> None:
     """Keep a number the company gave this request, with the address that gave it: only the company's own address, or a
     privacy-request platform's, and only that address can use it later. They stay on the request, so an address that
     writes for many companies never carries a number from one request to another."""
-    if strong_number(number) and (writes_for(broker, sender) or platform(sender)):
+    if strong_number(number) and gives_number(text, number) and (writes_for(broker, sender) or platform(sender)):
         item, kept = {'number': number, 'from': sender}, accepted_numbers(request)
         if item not in kept and len(kept) < 20:
             request['numbers'] = kept + [item]
@@ -274,9 +290,10 @@ def accept_number(request: Request, broker: Broker, number: str, sender: str) ->
 
 def numbered(sent: dict[str, Request], sender: str, subject: object) -> str:
     """The one open request that holds a number in this subject from this very address; '' if none or several do."""
-    text = str(subject or '')
+    if re.search(OTHER_BUSINESS, str(subject or '')):
+        return ''
     found = [ref for ref, request in sent.items() if sender and request['state'] not in CLOSED
-             and any(item['from'] == sender and strong_number(item['number']) and re.search(r'(?<![\w-])' + re.escape(item['number']) + r'(?![\w-])', text) for item in accepted_numbers(request))]
+             and any(item['from'] == sender and strong_number(item['number']) and gives_number(subject, item['number']) for item in accepted_numbers(request))]
     return found[0] if len(found) == 1 else ''
 
 
@@ -295,16 +312,17 @@ def believed_bounce(profile: Profile, request: Request, broker: Broker, sender: 
     return home not in SHARED_MAIL and under(domain, home)
 
 
-def unreadable(state: State, sent: dict[str, Request], seen: set[str], ref: str | None, raw: bytes, problem: BaseException) -> dict[str, Any] | None:
+def unreadable(state: State, sent: dict[str, Request], seen: set[str], ref: str | None, raw: bytes, problem: BaseException, fresh: bool = False) -> dict[str, Any] | None:
     """One message the reader cannot take apart, such as one in a character set nobody knows. It is listed once, and
-    the rest are still read: one odd message, or one made to trip the reader, must not stop every run after it."""
+    the rest are still read: one odd message, or one made to trip the reader, must not stop every run after it.
+    `fresh` says this run is the first to see it, so it is listed although the reader had already noted it as seen."""
     try:
         ident = (email.message_from_bytes(raw, policy=email.policy.default)['Message-ID'] or '').strip()
     except Exception:
         ident = ''
     ident = ident or 'sha256:' + hashlib.sha256(raw).hexdigest()
     ref = ref or next((r for r in re.findall(r'req-[0-9a-f]{8}', raw.decode('utf-8', 'replace').lower()) if r in sent), '')
-    if ident in seen:
+    if ident in seen and not fresh:
         return None
     seen.add(ident)
     if not ref:
@@ -395,10 +413,15 @@ def read_message(state: State, profile: Profile, sent: dict[str, Request], mine:
     # the mail as downloaded, so it counts the same however the mail was picked out of the mailbox.
     threaded = answers_letter(sent[ref], quoted)
     vouched = '' if bounce else vouched_sender(message)
-    by_number = numbered(sent, vouched, message['Subject']) == ref
+    # A mail that names another of your requests too, by its reference or its number, is about that one or about both: the person decides.
+    mine_too = [item['number'] for item in accepted_numbers(sent[ref])]
+    others = any(other in sent and other != ref for other in re.findall(r'req-[0-9a-f]{8}', full)) or any(
+        item['number'].lower() in full and item['number'] not in mine_too for other, request in sent.items() if other != ref for item in accepted_numbers(request))
+    by_number = numbered(sent, vouched, message['Subject']) == ref and not others
     if how == 'number' and ref not in full and not threaded and not by_number:
         return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
-                'meaning': 'Mail from ' + sender + ' quotes the number they gave your request, but your mail provider did not confirm that it comes from that address, so I changed nothing. '
+                'meaning': 'Mail from ' + sender + ' quotes the number they gave your request, but ' + ('it may be about another request, or yours is closed' if vouched else
+                           'your mail provider did not confirm that it comes from that address') + ', so I changed nothing. '
                            'Read it yourself; if it answers your request, paste it with "reply".'}
     if how == 'domain' and ref not in full and not threaded and not by_number and not (bounce and carries_sent_id(sent[ref], full)):
         return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
@@ -532,10 +555,11 @@ def inbox(state: State, password: str | None = None, connect: Callable[..., imap
 
     def consume(pick, raw):
         ref, how, fallback = pick
+        before = len(seen)
         try:
             found = read_message(state, profile, sent, mine, seen, ref, how, raw, fallback)
         except Exception as problem:  # one odd message never stops the rest, nor every run after it
-            found = unreadable(state, sent, seen, ref, raw, problem)
+            found = unreadable(state, sent, seen, ref, raw, problem, fresh=len(seen) > before)
         if found:
             out.append(found)
 

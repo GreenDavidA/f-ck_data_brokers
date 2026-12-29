@@ -1,6 +1,7 @@
 """Reading replies from the person's own mailbox, through a stand-in IMAP server."""
 
 import contextlib
+import email
 import imaplib
 import io
 import json
@@ -526,6 +527,42 @@ class InboxTests(FdbCase):
         for n, (address, title) in enumerate((('privacy@' + home, subject), (sender, 'Your request'), (sender, 'Ref ' + number + '7'), (sender, 'Ref X-' + number), (sender, 'Ref ' + number.lower()))):
             self.assertEqual(self.look({b'1': self.raw_mail(address, title, gone + ' ' + number, '<other%d@example.com>' % n, headers=self.vouched(address))}), [(first['ref'], 'unconfirmed')], (address, title))
         self.assertEqual(self.look({b'1': self.raw_mail('no-reply@stranger.example.net', subject, gone, '<st@example.com>', headers=self.vouched('no-reply@stranger.example.net'))}), [])
+        twice = self.raw_mail(sender + ', other@elsewhere.example', subject, gone, '<both@example.com>', headers=self.vouched(sender))
+        self.assertEqual(inbound.vouched_sender(email.message_from_bytes(twice)), '', 'two addresses in one From are no sender')
+        self.assertNotIn('done', [kind for _, kind in self.look({b'1': twice})])
+        for n, line in enumerate(('mx.example.net; dmarc=none (x; dmarc=pass header.from=' + home + ')', 'mx.example.net; spf=pass (x (y) dmarc=pass header.from=' + home + ' )', 'mx.example.net; spf=pass smtp.mailfrom="' + '\\"' * 60000,
+                                  'mx.example.net; spf=pass smtp.mailfrom=x; dmarc=pass header.from=' + home + ' y@elsewhere.example',
+                                  'mx.example.net; spf=pass smtp.mailfrom="x; dmarc=pass header.from=' + home, 'mx.example.net; spf=pass (x (y) ; dmarc=pass header.from=' + home + '; z)',
+                                  'mx.example.net; dmarc=pass header.from=' + home + '; dmarc=none header.from=' + home,
+                                  'mx.example.net; arc=pass (i=1 dmarc=pass fromdomain=' + home + '); dmarc=none header.from=' + home, 'mx.example.net; arc=pass (i=1 dmarc=pass fromdomain=' + home + ')', 'mx.example.net; x-note=' + 'a' * 5000 + '; dmarc=pass header.from=' + home)):
+            message = email.message_from_bytes(self.raw_mail(sender, subject, gone, '<c%d@example.com>' % n))
+            message['Authentication-Results'] = line
+            self.assertEqual(inbound.vouched_sender(message), '', line[:90])
+        for line in ('mx.example.net; dkim=pass header.i=@' + home + '; spf=pass (example.net: domain of x designates 192.0.2.1 as permitted sender) smtp.mailfrom="a b"@' + home + '; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=' + home,
+                     'mx.example.net; spf=pass smtp.mailfrom=' + home + '; dmarc=pass action=none header.from=' + home + ';compauth=pass reason=100', 'mx.example.net; dmarc=pass(p=REJECT) header.from=' + home + ';',
+                     'mx.example.net; dkim=pass header.i=@' + home + '; arc=pass (i=1 spf=pass spfdomain=' + home + ' dkim=pass dkdomain=' + home + ' dmarc=pass fromdomain=' + home + '); dmarc=pass (p=REJECT) header.from=' + home):
+            message = email.message_from_bytes(self.raw_mail(sender, subject, gone, '<real@example.com>'))
+            message['Authentication-Results'] = line
+            self.assertEqual(inbound.vouched_sender(message), sender, line)
+        for n, title in enumerate(('Newsletter settings, customer ID ' + number, 'Ticket ' + number + '.2', 'Closing ' + number, 'Your account [' + number + ']', 'Customer #' + number + ': address changed',
+                                    'Your order (' + number + ')', 'Newsletter, Customer-ID: ' + number, 'Your invoice, ref ' + number, 'Kundennummer, Ref ' + number)):
+            self.assertEqual(self.look({b'1': self.raw_mail(sender, title, gone, '<lab%d@example.com>' % n, headers=self.vouched(sender))}), [(first['ref'], 'unconfirmed')], title)
+        item = self.look({b'1': self.raw_mail(sender, subject, 'About ' + second['ref'] + ': ' + gone, '<other-ref@example.com>', headers=self.vouched(sender))})
+        self.assertEqual(item, [(first['ref'], 'unconfirmed')], 'it names another request as well')
+        second['numbers'] = [{'number': 'PRV-4H8ZC1WYNE', 'from': sender}]
+        item = self.look({b'1': self.raw_mail(sender, subject, 'Request PRV-4H8ZC1WYNE: ' + gone, '<other-number@example.com>', headers=self.vouched(sender))})
+        self.assertEqual(item, [(first['ref'], 'unconfirmed')], 'it names another request by its number')
+        second.pop('numbers')
+        first['numbers'] = [{'number': 'DSR-2026', 'from': sender}]
+        self.assertEqual(self.look({b'1': self.raw_mail(sender, 'Ref DSR-2026', gone, '<weak@example.com>', headers=self.vouched(sender))}), [(first['ref'], 'unconfirmed')], 'a weak number in saved records names nothing')
+        first['numbers'] = [{'number': number, 'from': sender}]
+        daemon = 'mailer-daemon@' + home
+        first['numbers'].append({'number': number, 'from': daemon})
+        failed = 'Your message to ' + self.state['brokers'][first['broker']]['email'] + ' could not be delivered.'
+        with mock.patch.object(inbound, 'believed_bounce', return_value=True):
+            self.assertEqual(self.look({b'1': self.raw_mail(daemon, subject, failed, '<bounce@example.com>', headers=self.vouched(daemon))}), [(first['ref'], 'unconfirmed')], 'a bounce never goes by a number')
+        self.assertEqual(first['state'], 'sent')
+        first['numbers'].pop()
         second['numbers'] = list(first['numbers'])
         self.assertNotIn('done', [kind for _, kind in self.look({b'1': self.raw_mail(sender, subject, gone, '<two@example.com>', headers=self.vouched(sender))})], 'two open requests hold it')
         self.assertEqual((first['state'], second['state']), ('sent', 'sent'))
@@ -533,6 +570,40 @@ class InboxTests(FdbCase):
         self.assertEqual(self.look({b'1': self.raw_mail(sender, subject, gone, '<ok@example.com>', headers=self.vouched(sender))}), [(first['ref'], 'done')], 'the same mail, with nothing against it')
         for damaged in (None, 'x', {'number': number}, [number, None, {'number': 7, 'from': sender}]):
             self.assertEqual(inbound.accepted_numbers({'numbers': damaged}), [])
+
+    def test_a_number_is_kept_only_from_an_address_your_provider_vouched_for(self):
+        first, _ = self.two_letters()
+        home = self.state['brokers'][first['broker']]['email'].split('@')[1]
+        sender, body = 'no-reply@' + home, 'We received your request. Ref PRV-7QK2M9XTBD'
+        plain = self.raw_mail(sender, 'Re: ' + first['subject'], body, '<n1@example.com>')
+        self.assertEqual(self.look({b'1': plain}), [(first['ref'], 'received')])
+        saved = Path(self.folder.name) / 'plain.eml'
+        saved.write_bytes(plain)
+        self.assertEqual(inbound.saved_sender(saved), '')
+        with contextlib.redirect_stdout(io.StringIO()):
+            commands.do_reply(self.state, first['ref'], str(saved))
+        self.assertNotIn('numbers', first)
+        self.assertEqual(first['their_ref'], 'PRV-7QK2M9XTBD', 'still shown, as before')
+
+    def test_mail_the_reader_stops_at_after_noting_it_is_still_listed(self):
+        first, second = self.two_letters()
+        home = self.state['brokers'][first['broker']]['email'].split('@')[1]
+        mixed = self.raw_mail('privacy@' + home, 'Your request', 'About ' + second['ref'] + ': your information has been deleted.', '<mixed@example.com>', headers={'In-Reply-To': first['sent_ids'][0]})
+        self.assertEqual(self.look({b'1': mixed}), [(first['ref'], 'unreadable')])
+        self.assertEqual(self.look({b'1': mixed}), [], 'listed once')
+        self.assertEqual((first['state'], second['state']), ('sent', 'sent'))
+
+    def test_a_number_on_a_request_closed_in_the_same_run_says_so(self):
+        first, _ = self.two_letters()
+        sender = 'no-reply@' + self.state['brokers'][first['broker']]['email'].split('@')[1]
+        first['numbers'] = [{'number': 'PRV-7QK2M9XTBD', 'from': sender}]
+        Mailbox, _ = self.imap_server({'all': {b'1': self.raw_mail(sender, 'Re: ' + first['subject'], 'Your information has been deleted.', '<s1@example.com>', headers=self.vouched(sender)),
+                                               b'2': self.raw_mail(sender, 'How did we do? (Ref PRV-7QK2M9XTBD)', 'Rate us.', '<s2@example.com>', headers=self.vouched(sender))}})
+        os.environ['FDB_IMAP_HOST'] = 'imap.example.com'
+        found = inbound.inbox(self.state, 'app-password-for-test', Mailbox)
+        self.assertEqual([item['kind'] for item in found], ['done', 'unconfirmed'])
+        self.assertIn('yours is closed', found[1]['meaning'])
+        self.assertNotIn('did not confirm', found[1]['meaning'])
 
     def test_a_platforms_number_counts_only_beside_the_brokers_name(self):
         first, _ = self.two_letters()
@@ -545,14 +616,18 @@ class InboxTests(FdbCase):
         self.assertEqual(self.look({b'1': self.raw_mail(sender, subject, 'A message from ' + name + '. ' + body, '<p3@example.com>', headers=self.vouched(sender))}), [(first['ref'], 'done')])
 
     def test_only_a_long_mixed_number_from_the_company_is_accepted(self):
-        for number in ('PRV-7QK2M9XTBD', 'x7Kq2MbP', '4815162342', 'AB12CD34EF', '550e8400-e29b-41d4-a716-446655440000'):
+        for number in ('PRV-7QK2M9XTBD', 'x7Kq2MbP', 'AB12CD34EF', 'PRV-ABCDEFGH1J', '550e8400-e29b-41d4-a716-446655440000'):
             self.assertTrue(inbound.strong_number(number), number)
-        for number in ('48213', 'DSR-2026', 'REQ-237981', '20261229', '29122026', 'DSAR-20261229', '11111111', 'PRV-1111111111', ''):
+        for number in ('48213', 'DSR-2026', 'REQ-237981', '20261229', '29122026', 'DSAR-20261229', '11111111', 'PRV-1111111111', '', '4815162342', '1-800-' + '555-0199',
+                       '29-Dec-2026', '29-Dezember-2026', '2026-12-29T14', 'ABCDEFGHIJ', 'AB12CD3', 'DSR-A1B2C3', 'AAAA1111', 'A1A1A1A1A1'):
             self.assertFalse(inbound.strong_number(number), number)
         first, _ = self.two_letters()
         broker = self.state['brokers'][first['broker']]
-        inbound.accept_number(first, broker, 'PRV-7QK2M9XTBD', 'someone@stranger.example.net')
+        inbound.accept_number(first, broker, 'PRV-7QK2M9XTBD', 'someone@stranger.example.net', 'Ref PRV-7QK2M9XTBD')
         self.assertNotIn('numbers', first)
+        for text in ('Your customer reference: PRV-7QK2M9XTBD.', 'Order reference: PRV-7QK2M9XTBD', 'Account-ID PRV-7QK2M9XTBD', 'PRV-7QK2M9XTBD'):
+            inbound.accept_number(first, broker, 'PRV-7QK2M9XTBD', broker['email'], text)
+            self.assertNotIn('numbers', first, text)
         replies.read_reply(self.state, first['ref'], 'We received your request. Ref PRV-7QK2M9XTBD')  # pasted: nobody vouches for who wrote it
         self.assertEqual((first['their_ref'], 'numbers' in first), ('PRV-7QK2M9XTBD', False))
 
