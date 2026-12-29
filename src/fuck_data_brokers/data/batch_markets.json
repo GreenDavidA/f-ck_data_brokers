@@ -577,6 +577,19 @@
         }
       ]
     },
+    "more-address-base-kg": {
+      "name": "Address-Base GmbH & Co. KG",
+      "sources": [
+        {
+          "markets": [
+            "AT",
+            "CH",
+            "DE"
+          ],
+          "url": "https://www.address-base.de/"
+        }
+      ]
+    },
     "more-address-scoop": {
       "name": "Address Scoop",
       "sources": [
@@ -1472,6 +1485,17 @@
             "GB"
           ],
           "url": "https://clicklabsgroup.com/privacy-policy"
+        }
+      ]
+    },
+    "more-cohaga-ag": {
+      "name": "cohaga AG",
+      "sources": [
+        {
+          "markets": [
+            "CH"
+          ],
+          "url": "https://cohaga.ch/leadhub/"
         }
       ]
     },
@@ -2533,6 +2557,17 @@
             "FR"
           ],
           "url": "https://www.habitatpresto.com/mentions-legales"
+        }
+      ]
+    },
+    "more-hofstetter-partners-direct-ag": {
+      "name": "Hofstetter Partners Direct AG",
+      "sources": [
+        {
+          "markets": [
+            "CH"
+          ],
+          "url": "https://www.hofstetter-partners.ch/adressdatenbanken/privatadressen/"
         }
       ]
     },
@@ -3905,6 +3940,19 @@
         }
       ]
     },
+    "more-rexago-information": {
+      "name": "REXAGO Information GmbH",
+      "sources": [
+        {
+          "markets": [
+            "AT",
+            "CH",
+            "DE"
+          ],
+          "url": "https://www.rexago.com/de/firmenadressen-aus-deutschland-oesterreich-und-der-schweiz-kaufen/"
+        }
+      ]
+    },
     "more-riesgo-online": {
       "name": "Riesgo Online",
       "sources": [
@@ -4318,6 +4366,17 @@
             "GB"
           ],
           "url": "https://veriform.co.uk/privacy-policy.php"
+        }
+      ]
+    },
+    "more-vsg-direktwerbung": {
+      "name": "VSG Direktwerbung GmbH",
+      "sources": [
+        {
+          "markets": [
+            "AT"
+          ],
+          "url": "https://www.vsgdirekt.at/adressen-und-datenschutz"
         }
       ]
     },

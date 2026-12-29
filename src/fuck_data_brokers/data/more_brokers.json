@@ -3203,6 +3203,69 @@
     "uk"
    ],
    "checked": "2026-12-16"
+  },
+  {
+   "name": "VSG Direktwerbung GmbH",
+   "email": "office@vsgdirekt.at",
+   "website": "https://www.vsgdirekt.at",
+   "rights_url": "https://www.vsgdirekt.at/datenschutz",
+   "evidence": "https://www.vsgdirekt.at/adressen-und-datenschutz",
+   "only": [
+    "eu"
+   ],
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "Hofstetter Partners Direct AG",
+   "email": "info@hofstetter-partners.ch",
+   "website": "https://www.hofstetter-partners.ch",
+   "rights_url": "https://www.hofstetter-partners.ch/datenschutzerklaerung/",
+   "evidence": "https://www.hofstetter-partners.ch/adressdatenbanken/privatadressen/",
+   "only": [
+    "switzerland"
+   ],
+   "checked": "2026-12-29"
+  },
+  {
+   "name": "cohaga AG",
+   "email": "info@cohaga.ch",
+   "website": "https://cohaga.ch",
+   "rights_url": "https://cohaga.ch/rechtliches/datenschutz/",
+   "evidence": "https://cohaga.ch/leadhub/",
+   "only": [
+    "switzerland"
+   ],
+   "business": true,
+   "checked": "2026-12-29"
+  },
+  {
+   "name": "Address-Base GmbH & Co. KG",
+   "email": "datenschutz@address-base.de",
+   "website": "https://www.address-base.de",
+   "rights_url": "https://www.address-base.de/Privatsphaere-und-Datenschutz:_:2.html",
+   "evidence": "https://www.address-base.de/",
+   "only": [
+    "eu",
+    "switzerland"
+   ],
+   "business": true,
+   "checked": "2026-12-29",
+   "language": "de"
+  },
+  {
+   "name": "REXAGO Information GmbH",
+   "email": "info@rexago.de",
+   "website": "https://www.rexago.com",
+   "rights_url": "https://www.rexago.com/de/datenschutz/",
+   "evidence": "https://www.rexago.com/de/firmenadressen-aus-deutschland-oesterreich-und-der-schweiz-kaufen/",
+   "only": [
+    "eu",
+    "switzerland"
+   ],
+   "business": true,
+   "checked": "2026-12-29",
+   "language": "de"
   }
  ],
  "regional": {
@@ -4594,7 +4657,10 @@
   "B2B Connection": "Read 2026-12-27. It sells 57,065 Vietnam business records including emails and Google Maps listings. Its privacy policy, last updated 1 April 2026, covers buyers, sample requesters and site visitors only, and its contact route is a general mailbox.",
   "DataSN": "Read 2026-12-27. It sells 107,641 Vietnam business yellow-pages records, but its privacy policy, last updated 19 December 2017, covers site users and visitors only and provides no opt-out route for listed businesses.",
   "Mailing List Store": "Read 2026-12-27. It sells Vietnam email lists of more than 500,000 records; its privacy-policy link redirects to the homepage with no policy, and its contact page gives only phone, messaging and a general form, with no privacy request route.",
-  "ĐúngKhách": "Read 2026-12-27. It sells more than 450,000 Vietnamese company contact records, but its privacy-policy and terms links both point to the contact section and there is no readable privacy policy or rights request route."
+  "ĐúngKhách": "Read 2026-12-27. It sells more than 450,000 Vietnamese company contact records, but its privacy-policy and terms links both point to the contact section and there is no readable privacy policy or rights request route.",
+  "Liebetrau Listservice (RAD Rheinische Agentur für Direktmarketing GmbH)": "Read 2026-12-29. A German list broker that rents out other companies' customer addresses. Its consumer page asks who sent the mailing and passes the request on to the company that keeps the address, so a letter belongs with that company.",
+  "CRIF GmbH (Austria, address publisher)": "Read 2026-12-29. It also passes addresses to clients for marketing, but takes every objection at the address it uses for credit reporting, which this tool does not cover.",
+  "Dun & Bradstreet Austria GmbH": "Tried 2026-12-29. Its 2022 notice says it trades addresses for advertising, but its current privacy page could not be read, so the address for requests is not confirmed."
  },
  "dead": {
   "americantresurytaxsolutions@gmail.com": "Checked 2026-11-29. Gmail answers 550 5.1.1: the account does not exist. Texas lists it for American Treasury Tax Solutions; see \"found\".",

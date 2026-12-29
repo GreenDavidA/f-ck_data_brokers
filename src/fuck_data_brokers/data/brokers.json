@@ -4883,6 +4883,19 @@
    "source": "reported, with evidence",
    "website": "https://www.acxiom.de"
   },
+  "more-address-base-kg": {
+   "business": true,
+   "email": "datenschutz@address-base.de",
+   "language": "de",
+   "name": "Address-Base GmbH & Co. KG",
+   "only": [
+    "eu",
+    "switzerland"
+   ],
+   "rights_url": "https://www.address-base.de/Privatsphaere-und-Datenschutz:_:2.html",
+   "source": "reported, with evidence",
+   "website": "https://www.address-base.de"
+  },
   "more-address-scoop": {
    "email": "support@addressscoop.com",
    "name": "Address Scoop",
@@ -5540,6 +5553,17 @@
    "rights_url": "",
    "source": "reported, with evidence",
    "website": "https://www.clodura.ai"
+  },
+  "more-cohaga-ag": {
+   "business": true,
+   "email": "info@cohaga.ch",
+   "name": "cohaga AG",
+   "only": [
+    "switzerland"
+   ],
+   "rights_url": "https://cohaga.ch/rechtliches/datenschutz/",
+   "source": "reported, with evidence",
+   "website": "https://cohaga.ch"
   },
   "more-colorado-resident-directory": {
    "email": "",
@@ -6372,6 +6396,16 @@
    "rights_url": "",
    "source": "reported, with evidence",
    "website": "https://www.habitatpresto.com"
+  },
+  "more-hofstetter-partners-direct-ag": {
+   "email": "info@hofstetter-partners.ch",
+   "name": "Hofstetter Partners Direct AG",
+   "only": [
+    "switzerland"
+   ],
+   "rights_url": "https://www.hofstetter-partners.ch/datenschutzerklaerung/",
+   "source": "reported, with evidence",
+   "website": "https://www.hofstetter-partners.ch"
   },
   "more-iberinform-internacional-s-a-u": {
    "business": true,
@@ -7464,6 +7498,19 @@
    "source": "reported, with evidence",
    "website": "https://www.reversecanada.com"
   },
+  "more-rexago-information": {
+   "business": true,
+   "email": "info@rexago.de",
+   "language": "de",
+   "name": "REXAGO Information GmbH",
+   "only": [
+    "eu",
+    "switzerland"
+   ],
+   "rights_url": "https://www.rexago.com/de/datenschutz/",
+   "source": "reported, with evidence",
+   "website": "https://www.rexago.com"
+  },
   "more-riesgo-online": {
    "email": "info@riesgoonline.com",
    "name": "Riesgo Online",
@@ -7810,6 +7857,17 @@
    "rights_url": "https://veriform.co.uk/privacy-policy.php",
    "source": "reported, with evidence",
    "website": "https://veriform.co.uk"
+  },
+  "more-vsg-direktwerbung": {
+   "email": "office@vsgdirekt.at",
+   "language": "de",
+   "name": "VSG Direktwerbung GmbH",
+   "only": [
+    "eu"
+   ],
+   "rights_url": "https://www.vsgdirekt.at/datenschutz",
+   "source": "reported, with evidence",
+   "website": "https://www.vsgdirekt.at"
   },
   "more-wave": {
    "email": "privacy@thewave.digital",

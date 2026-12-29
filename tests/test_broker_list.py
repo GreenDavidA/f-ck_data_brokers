@@ -285,6 +285,24 @@ class BrokerListTests(FdbCase):
         for name in ('Results Management Group (RMG Thailand)', 'B2C Email List (b2cemaillist.com)', 'Luna Park Media', 'Companydatabase', 'Marketing Expert 1', 'WaveLeads'):
             self.assertIn(name, looked_at)
 
+    def test_austrian_swiss_and_german_sellers_reported_on_issue_242(self):
+        registry.MORE_LIST = self.more
+        bundled = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8'))['brokers']
+        found = registry.read_more()
+        for key, address, only, markets, business in (
+                ('more-vsg-direktwerbung', ('office', 'vsgdirekt.at'), ['eu'], ('AT',), False),
+                ('more-hofstetter-partners-direct-ag', ('info', 'hofstetter-partners.ch'), ['switzerland'], ('CH',), False),
+                ('more-cohaga-ag', ('info', 'cohaga.ch'), ['switzerland'], ('CH',), True),
+                ('more-address-base-kg', ('datenschutz', 'address-base.de'), ['eu', 'switzerland'], ('AT', 'CH', 'DE'), True),
+                ('more-rexago-information', ('info', 'rexago.de'), ['eu', 'switzerland'], ('AT', 'CH', 'DE'), True)):
+            self.assertEqual(found[key], bundled[key], key)
+            self.assertEqual((tuple(found[key]['email'].split('@')), found[key]['only'], found[key].get('business', False)), (address, only, business), key)
+            for market in ('AT', 'CH', 'DE', 'SE'):
+                self.assertEqual(key in coverage.reviewed(market), market in markets, (key, market))
+        looked_at = json.loads(registry.MORE_LIST.read_text(encoding='utf-8'))['looked_at']
+        for name in ('CRIF GmbH (Austria, address publisher)', 'Dun & Bradstreet Austria GmbH', 'Liebetrau Listservice (RAD Rheinische Agentur für Direktmarketing GmbH)'):
+            self.assertIn(name, looked_at)
+
     def test_vietnam_sellers(self):
         registry.MORE_LIST = self.more
         bundled = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8'))['brokers']
