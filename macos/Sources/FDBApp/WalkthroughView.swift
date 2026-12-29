@@ -54,13 +54,17 @@ struct WalkthroughView: View {
     @State private var profileRefusal = ""
     @State private var profileResult = ""
     @State private var profilePage = 0
+    // Page 3 duplicates the mailing location, by default the same as page 2.
+    @State private var sameAsMailing = true
+    @State private var jurisdictionText: [String: String] = [:]
 
-    /// The details entry as three short pages, in the tool's prompt order, so each
-    /// page fits the pane with its labels visible and the footer never clipped.
+    /// The details entry as three short pages, so each page fits the pane
+    /// with its labels visible and the footer never clipped: identity,
+    /// then the mailing address, then the legal jurisdiction.
     private static let profilePages: [(title: String, ids: [String])] = [
         ("Name and email", ["name", "email", "email2", "reply_only", "alias_domain"]),
-        ("Where you live", ["country", "region", "city"]),
-        ("Location for your request", ["place"]),
+        ("Mailing location", ["country", "region", "city"]),
+        ("Legal jurisdiction location", ["country", "region", "city"]),
     ]
 
     private var stepIndex: Int {
@@ -236,6 +240,8 @@ struct WalkthroughView: View {
                     // toggle lives on the Your details screen there.
                     profileControl(YouScreens.profile.fields.first { $0.id == "alias_domain" }!,
                                    helpOverride: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above.")
+                } else if profilePage == 2 {
+                    jurisdictionPage
                 } else {
                     ForEach(YouScreens.profile.fields.filter { page.ids.contains($0.id) }) { field in
                         profileControl(field)
@@ -323,6 +329,54 @@ struct WalkthroughView: View {
         }
     }
 
+
+    // MARK: Legal jurisdiction, mostly the mailing location
+
+    private var jurisdictionPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Toggle("Same as mailing location", isOn: Binding(
+                get: { sameAsMailing },
+                set: { newValue in
+                    sameAsMailing = newValue
+                    if !newValue && jurisdictionText.isEmpty {
+                        jurisdictionText = ["country": profileText["country"] ?? "",
+                                            "region": profileText["region"] ?? "",
+                                            "city": profileText["city"] ?? ""]
+                    }
+                }))
+            if sameAsMailing {
+                Text("This gives the location: " + (Places.names[Places.jurisdictionKey(
+                    country: profileText["country"] ?? "", region: profileText["region"] ?? "")] ?? ""))
+                    .font(.callout).foregroundStyle(.secondary)
+                Text("Untick to give a different jurisdiction — for example, if you mail from one place but live in another.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(["country", "region", "city"], id: \.self) { id in
+                    if let field = YouScreens.profile.fields.first(where: { $0.id == id }) {
+                        jurisdictionControl(field)
+                    }
+                }
+                Text("This gives the location: " + (Places.names[Places.jurisdictionKey(
+                    country: jurisdictionText["country"] ?? "", region: jurisdictionText["region"] ?? "")] ?? ""))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func jurisdictionBinding(_ field: Field) -> Binding<String> {
+        Binding(get: { jurisdictionText[field.id] ?? field.def }, set: { jurisdictionText[field.id] = $0 })
+    }
+
+    private func jurisdictionControl(_ field: Field) -> some View {
+        FieldControl(field: field,
+                     textValue: jurisdictionBinding(field),
+                     toggleValue: Binding(get: { false }, set: { _ in }),
+                     labelAbove: true,
+                     helpOverride: field.id == "region" ? RegionPrompt.help(for: jurisdictionText["country"] ?? "") : nil,
+                     labelOverride: field.id == "region" ? RegionPrompt.label(for: jurisdictionText["country"] ?? "") : nil,
+                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: jurisdictionText["country"] ?? "") : nil)
+    }
+
     private func seedProfile() {
         if profileText.isEmpty {
             for field in YouScreens.profile.fields where field.kind != .toggle {
@@ -365,6 +419,12 @@ struct WalkthroughView: View {
             profileText["email2"] = emailEntries.dropFirst().joined(separator: ", ")
         }
         profileToggles["reply_only"] = false  // never asked during first-time setup
+        // The place is derived from the jurisdiction page, not picked directly:
+        // the mailing location when the two are the same, the separate
+        // jurisdiction values otherwise.
+        profileText["place"] = Places.jurisdictionKey(
+            country: sameAsMailing ? (profileText["country"] ?? "") : (jurisdictionText["country"] ?? ""),
+            region: sameAsMailing ? (profileText["region"] ?? "") : (jurisdictionText["region"] ?? ""))
         let values = Values(text: profileText, toggles: profileToggles)
         profileRefusal = YouScreens.profile.check(values) ?? ""
         if !profileRefusal.isEmpty { profileResult = ""; return }

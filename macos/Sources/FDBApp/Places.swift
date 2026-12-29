@@ -167,6 +167,34 @@ enum Places {
 
     static func isValid(_ key: String) -> Bool { keys.contains(key) }
 
+    /// The place key a jurisdiction country + region maps to, for the
+    /// walkthrough's third page. The mailing-location dropdowns are the
+    /// only inputs; the mapping is the CLI's own: a US state with a
+    /// privacy law is its own key, other US states are us_other; Quebec
+    /// is its own key, other provinces are canada_other; the rest map
+    /// one-to-one, and anything else is the catch-all.
+    static func jurisdictionKey(country: String, region: String) -> String {
+        let stateKey = region.lowercased().replacingOccurrences(of: " ", with: "_")
+        switch country {
+        case "United States":
+            return ["california", "colorado", "connecticut", "delaware", "indiana", "iowa",
+                    "kentucky", "maryland", "minnesota", "montana", "nebraska",
+                    "new_hampshire", "new_jersey", "oregon", "rhode_island",
+                    "tennessee", "texas", "utah", "virginia"].contains(stateKey) ? stateKey : "us_other"
+        case "Canada":
+            return region == "Quebec" ? "quebec" : "canada_other"
+        case "United Kingdom": return "uk"
+        case "Japan": return "japan"
+        case "Australia": return "australia"
+        case "European Union": return "eu"
+        case "China": return "china"
+        case "Hong Kong": return "hong_kong"
+        case "Macao": return "macao"
+        case "Taiwan": return "taiwan"
+        default: return "other"
+        }
+    }
+
     /// The picker values, sorted by display name — the CLI's dict order is
     /// append history, not a presentation order. The values piped stay the
     /// keys; only what the user reads is sorted.
