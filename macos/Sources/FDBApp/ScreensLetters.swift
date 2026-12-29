@@ -98,7 +98,7 @@ enum LetterScreens {
         id: "sent", title: "Record sent by hand",
         blurb: "Record that you sent drafts yourself — the forms you submitted, letters you mailed. References separated by "
             + "spaces, or \"all\", or REF:LABEL when several emails wait for one request.",
-        fields: [Field(id: "refs", label: "References", kind: .area, placeholder: "req-1a2b3c4d req-9f8e7d6c   —   or: all")],
+        fields: [Field(id: "refs", label: "References", kind: .area, placeholder: "req-1a2b3c4d req-9f8e7d6c   —   or: all", required: true)],
         build: { v, _ in
             let refs = v.v("refs").split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).map(String.init)
             return Run(argv: ["sent"] + refs)
@@ -109,7 +109,7 @@ enum LetterScreens {
         id: "control", title: "Browser or device control",
         blurb: "Open a reviewed browser control or call instructions for your location — for the brokers that can only be "
             + "answered by a setting in your own browser or phone.",
-        fields: [Field(id: "name", label: "Which control", kind: .text, placeholder: "the company or service name")],
+        fields: [Field(id: "name", label: "Which control", kind: .text, placeholder: "the company or service name", required: true)],
         build: { v, _ in Run(argv: ["control", v.v("name")]) },
         check: { v in v.v("name").isEmpty ? "Name the company or service." : nil })
 

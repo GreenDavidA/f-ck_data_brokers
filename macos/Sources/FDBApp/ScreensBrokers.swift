@@ -14,8 +14,8 @@ enum BrokerScreens {
         id: "add", title: "Add a broker by hand",
         blurb: "Add one broker the list does not have, by its privacy email address.",
         fields: [
-            Field(id: "name", label: "Name", kind: .text),
-            Field(id: "email", label: "Privacy email address", kind: .text),
+            Field(id: "name", label: "Name", kind: .text, required: true),
+            Field(id: "email", label: "Privacy email address", kind: .text, required: true),
             Field(id: "website", label: "Website", kind: .text, help: "Optional."),
         ],
         build: { v, _ in
@@ -56,7 +56,7 @@ enum BrokerScreens {
         id: "fix", title: "Correct a broker",
         blurb: "Correct a broker's privacy email or request page when the list has it wrong. Re-reading the list never undoes it.",
         fields: [
-            Field(id: "text", label: "Words matching only that broker", kind: .text),
+            Field(id: "text", label: "Words matching only that broker", kind: .text, required: true),
             Field(id: "email", label: "Correct privacy email", kind: .text),
             Field(id: "page", label: "Correct request page", kind: .text),
             Field(id: "undo", label: "Drop my correction", kind: .toggle),
@@ -111,7 +111,7 @@ enum BrokerScreens {
         blurb: "Never write to brokers whose name contains this text. With a req-... reference, leave out the broker of an "
             + "unsent first letter, or set aside what waits for that request (REF:LABEL for one of several).",
         fields: [
-            Field(id: "text", label: "Name text, or a req-... reference", kind: .text),
+            Field(id: "text", label: "Name text, or a req-... reference", kind: .text, required: true),
             Field(id: "undo", label: "Stop skipping", kind: .toggle),
         ],
         build: { v, _ in

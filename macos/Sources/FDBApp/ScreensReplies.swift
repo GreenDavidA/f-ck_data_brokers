@@ -41,7 +41,7 @@ enum ReplyScreens {
     static let noid = Screen(
         id: "noid", title: "Carry on without ID",
         blurb: "A form demanded your ID: carry the request on without it.",
-        fields: [Field(id: "ref", label: "Reference", kind: .text, placeholder: "req-xxxxxxxx")],
+        fields: [Field(id: "ref", label: "Reference", kind: .text, placeholder: "req-xxxxxxxx", required: true)],
         build: { v, _ in Run(argv: ["noid", v.v("ref")]) },
         check: { v in v.v("ref").isEmpty ? "Give the req-... reference." : nil })
 
@@ -49,7 +49,7 @@ enum ReplyScreens {
         id: "formproblem", title: "A form went wrong",
         blurb: "Draft a follow-up for a broken form or verification link, decline extra details, or resume a form on hold.",
         fields: [
-            Field(id: "ref", label: "Reference", kind: .text, placeholder: "req-xxxxxxxx"),
+            Field(id: "ref", label: "Reference", kind: .text, placeholder: "req-xxxxxxxx", required: true),
             Field(id: "reason", label: "What happened", kind: .choice(["broken", "details", "retry"]),
                   help: "broken: failed form or link. details: decline extra information. retry: resume a form on hold.", def: "broken"),
         ],
@@ -61,7 +61,7 @@ enum ReplyScreens {
         blurb: "Read the fields a page marks as required, without testing submission. Give another page of their form "
             + "if the one on record is wrong.",
         fields: [
-            Field(id: "ref", label: "Reference", kind: .text, placeholder: "req-xxxxxxxx"),
+            Field(id: "ref", label: "Reference", kind: .text, placeholder: "req-xxxxxxxx", required: true),
             Field(id: "url", label: "Another page of their form", kind: .text),
         ],
         build: { v, _ in
@@ -76,8 +76,8 @@ enum ReplyScreens {
         blurb: "It misread a reply: tell it what a few words meant, and it reads the next one itself. "
             + "Run Share afterwards to give your rules to everyone.",
         fields: [
-            Field(id: "kind", label: "What the reply meant", kind: .text, placeholder: "e.g. done, refused"),
-            Field(id: "phrase", label: "The words it should key on", kind: .text),
+            Field(id: "kind", label: "What the reply meant", kind: .text, placeholder: "e.g. done, refused", required: true),
+            Field(id: "phrase", label: "The words it should key on", kind: .text, required: true),
         ],
         build: { v, _ in Run(argv: ["teach", v.v("kind"), v.v("phrase")]) },
         check: { v in v.v("kind").isEmpty || v.v("phrase").isEmpty ? "Give both the meaning and the phrase." : nil })
