@@ -113,7 +113,6 @@ struct ScreenView: View {
                         Label("Run", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
                     .disabled(tool.busy)
                     .keyboardShortcut(.defaultAction)
                     if tool.busy { ProgressView().controlSize(.small) }

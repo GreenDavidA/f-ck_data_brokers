@@ -30,22 +30,33 @@ enum WalkthroughStep: CaseIterable, Identifiable {
 
     var blurb: String {
         switch self {
-        case .details: return "Your name, email and where you live. Everything else builds on this."
-        case .list: return "Bring in the public list of data brokers, so there is something to write to."
-        case .mailbox: return "Let the app send letters and read replies for you. Optional — you can send by hand instead."
-        case .letters: return "Write the first removal letters. They wait for your review before anything goes out."
-        case .send: return "Send what is waiting, once you have read it."
+        case .details: return "Your legal name, email address and where you live. Letters are written with these details."
+        case .list: return "Download the current public list of data brokers."
+        case .mailbox: return "Connect the mailbox letters leave from and replies are read from."
+        case .letters: return "Write removal letters as drafts for the brokers on your list."
+        case .send: return "Send the drafts that are waiting."
         }
     }
 
-    /// What opening the step shows, in plain words — the wizard's promise before the form appears.
+    /// What opening the step actually asks for, in plain words — grounded in the screen behind it.
     var detail: String {
         switch self {
-        case .details: return "A short form. Your details stay on this Mac."
-        case .list: return "One tap downloads the list. Nothing is sent anywhere."
-        case .mailbox: return "Your mail servers and an app password. The password can be remembered in the Keychain."
-        case .letters: return "The letters are written as drafts first. Read them before they go."
-        case .send: return "Only what you have reviewed is sent, and only to the brokers on your list."
+        case .details: return "Enter your name, email address, town and region, and pick the location your request covers. Saved on this Mac only."
+        case .list: return "The list is downloaded and your own corrections are kept. Nothing is sent to anyone."
+        case .mailbox: return "Enter the SMTP and IMAP servers for your provider and an app password. With Remember, the password is stored in the Keychain."
+        case .letters: return "Up to 20 drafts are written first. Review them before sending anything."
+        case .send: return "Sends up to 20 letters from your mailbox, only to brokers on your list."
+        }
+    }
+
+    /// The primary button's verb, matching what the screen behind it does.
+    var actionTitle: String {
+        switch self {
+        case .details: return "Enter your details"
+        case .list: return "Download the list"
+        case .mailbox: return "Set up the mailbox"
+        case .letters: return "Write letters"
+        case .send: return "Send what is waiting"
         }
     }
 

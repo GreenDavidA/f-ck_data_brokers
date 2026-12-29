@@ -96,7 +96,6 @@ struct WalkthroughView: View {
                 }
                 Button("Get started") { started = true }
                     .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
             }
         }
         .padding(32)
@@ -142,10 +141,11 @@ struct WalkthroughView: View {
                 HStack(spacing: 12) {
                     if stepIndex > 0 {
                         Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
+                            .buttonStyle(.borderless)
                     }
                     Spacer()
                     Button(status(of: step) == "Done" ? "Next" : "Skip this step") { advance() }
-                    Button("Open \(step.title)") { openingScreen = true }
+                    Button(step.actionTitle) { openingScreen = true }
                         .buttonStyle(.borderedProminent)
                 }
             }
@@ -177,7 +177,6 @@ struct WalkthroughView: View {
                 config.showWalkthrough = false
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
