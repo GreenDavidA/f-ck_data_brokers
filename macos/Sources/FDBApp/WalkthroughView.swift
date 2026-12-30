@@ -489,7 +489,7 @@ struct WalkthroughView: View {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
                                                  provider: mailboxText["provider"] ?? "smtp",
-                                                 toggles: mailboxToggles)
+                                                 toggles: mailboxToggles, text: mailboxText)
                             .filter { page.ids.contains($0.id) }) { field in
                     mailboxControl(field)
                 }
@@ -501,9 +501,6 @@ struct WalkthroughView: View {
             }
             if !mailboxResult.isEmpty {
                 Notice(kind: .success, text: mailboxResult)
-            }
-            if let blocker = isLast ? mailboxBlocker : mailboxPageBlocker {
-                Text(blocker).font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
                 if mailboxPageIndex == 0 {
@@ -519,12 +516,12 @@ struct WalkthroughView: View {
                     Button("Save and continue") { saveMailbox() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(tool.busy || mailboxBlocker != nil)
+                        .disabled(tool.busy)
                 } else {
-                    Button("Next") { mailboxPage += 1 }
+                    Button("Next") { nextMailboxPage() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(tool.busy || mailboxPageBlocker != nil)
+                        .disabled(tool.busy)
                 }
             }
         }
@@ -542,11 +539,10 @@ struct WalkthroughView: View {
         return values
     }
 
-    private var mailboxBlocker: String? { YouScreens.mailbox.check(mailboxValues) }
-
     /// This page's own requirement before Next: the server field on the
-    /// sending and reading pages. Other pages are validated on save.
-    private var mailboxPageBlocker: String? {
+    /// sending and reading pages. Validated on tap, as a refusal notice,
+    /// not as a live label. The last page is validated on save.
+    private var mailboxPageProblem: String? {
         guard ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp") else { return nil }
         switch mailboxPageIndex {
         case 0:
@@ -563,6 +559,16 @@ struct WalkthroughView: View {
             return (mailboxText["imap_server"] ?? "").isEmpty ? "Give the IMAP server." : nil
         default: return nil
         }
+    }
+
+    private func nextMailboxPage() {
+        if let problem = mailboxPageProblem {
+            mailboxRefusal = problem
+            mailboxResult = ""
+            return
+        }
+        mailboxRefusal = ""
+        mailboxPage += 1
     }
 
     private func seedMailbox() {
