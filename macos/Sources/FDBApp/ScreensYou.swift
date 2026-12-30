@@ -53,23 +53,19 @@ enum YouScreens {
             + "manager — which is what scheduled runs use. The tool saves both together when either is ticked, and asks "
             + "for the SMTP password first.",
         fields: [
+            Field(id: "mailbox_address", label: "Email address", kind: .text,
+                  help: "The address letters leave from and replies are read from. Pick one of your addresses, or Other to type one not in your details. The provider below is identified from its domain — change it if the mailbox is set up differently."),
+            Field(id: "mailbox_other_email", label: "Email address", kind: .text, placeholder: "e.g. avery@example.com",
+                  help: "As you type, the provider is identified from its domain and the servers are suggested.", required: true),
             Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]),
                   help: "Graph is for Microsoft accounts, Gmail for Google accounts, Bridge for Proton Mail. The tool does not check the provider against your email's domain — pick the one your mailbox actually uses.", def: "smtp"),
-            Field(id: "smtp_address", label: "Sending email address", kind: .text,
-                  help: "The address letters leave from. Pick one of your addresses, or Other to type one not in your details."),
-            Field(id: "smtp_other_email", label: "Email address", kind: .text, placeholder: "e.g. avery@example.com",
-                  help: "When you leave the field, the server is suggested from its domain.", required: true),
-            Field(id: "smtp_user", label: "SMTP username", kind: .text, help: "Filled from the address above; edit if your provider uses a different username."),
+            Field(id: "smtp_user", label: "SMTP username", kind: .text, help: "Filled from the email address; edit if your provider uses a different username."),
             Field(id: "smtp_server", label: "SMTP server (host:port)", kind: .text, placeholder: "smtp.mail.me.com:587",
                   help: "The sending server, with a port — e.g. smtp.mail.me.com:587.", required: true),
             Field(id: "smtp_security", label: "SMTP security", kind: .choice(["", "starttls", "ssl"]), def: "starttls"),
             Field(id: "save_smtp", label: "Save SMTP password in the system password manager", kind: .toggle),
             Field(id: "smtp_password", label: "SMTP app password", kind: .secret),
-            Field(id: "imap_address", label: "Reading email address", kind: .text,
-                  help: "The address replies are read from. Pick one of your addresses, or Other to type one not in your details."),
-            Field(id: "imap_other_email", label: "Email address", kind: .text, placeholder: "e.g. avery@example.com",
-                  help: "When you leave the field, the server is suggested from its domain.", required: true),
-            Field(id: "imap_user", label: "IMAP username", kind: .text, help: "Filled from the address above; edit if your provider uses a different username."),
+            Field(id: "imap_user", label: "IMAP username", kind: .text, help: "Filled from the email address; edit if your provider uses a different username."),
             Field(id: "imap_server", label: "IMAP server (host:port)", kind: .text, placeholder: "imap.mail.me.com:993",
                   help: "The reading server, with a port — e.g. imap.mail.me.com:993.", required: true),
             Field(id: "imap_security", label: "IMAP security", kind: .choice(["", "starttls", "ssl"]), def: "ssl"),
@@ -110,13 +106,10 @@ enum YouScreens {
             // The servers are required, not defaulted: a blank one used to
             // fall back to a guessed default, and only failed for providers
             // the tool does not know. Saying so up front is clearer.
+            if MailServers.isOther(v.v("mailbox_address")) && !Plausible.email(v.v("mailbox_other_email")) {
+                return "Give the email address for Other."
+            }
             if ["smtp", "bridge"].contains(v.v("provider")) {
-                if MailServers.isOther(v.v("smtp_address")) && !Plausible.email(v.v("smtp_other_email")) {
-                    return "Give the email address for the Other sending address."
-                }
-                if MailServers.isOther(v.v("imap_address")) && !Plausible.email(v.v("imap_other_email")) {
-                    return "Give the email address for the Other reading address."
-                }
                 if v.v("smtp_server").isEmpty { return "Give the SMTP server." }
                 if v.v("imap_server").isEmpty { return "Give the IMAP server." }
             }
@@ -147,11 +140,9 @@ enum YouScreens {
             case "remember": return ["graph", "gmail"].contains(provider)
             case "save_smtp", "save_imap": return ["smtp", "bridge"].contains(provider)
             case "smtp_password", "imap_password": return ["smtp", "bridge"].contains(provider)
-            case "smtp_address", "imap_address": return ["smtp", "bridge"].contains(provider)
-            case "smtp_other_email": return ["smtp", "bridge"].contains(provider)
-                && MailServers.isOther(text["smtp_address"] ?? "")
-            case "imap_other_email": return ["smtp", "bridge"].contains(provider)
-                && MailServers.isOther(text["imap_address"] ?? "")
+            case "mailbox_address": return provider != "clear"
+            case "mailbox_other_email": return provider != "clear"
+                && MailServers.isOther(text["mailbox_address"] ?? "")
             case "smtp_server", "smtp_security", "smtp_user",
                  "imap_server", "imap_security", "imap_user", "ca":
                 return ["smtp", "bridge"].contains(provider)

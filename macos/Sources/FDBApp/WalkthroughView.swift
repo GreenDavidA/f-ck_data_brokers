@@ -447,18 +447,20 @@ struct WalkthroughView: View {
     /// ask for a client ID instead, tenant only for Microsoft, so they
     /// fit on one page; clear asks for nothing else.
     private var mailboxPages: [(title: String, ids: [String])] {
+        let addressPage = ("Email address", ["mailbox_address", "mailbox_other_email", "provider"])
         switch mailboxText["provider"] ?? "smtp" {
         case "graph":
-            return [("Sign-in", ["provider", "oauth_id", "tenant", "remember"])]
+            return [addressPage, ("Sign-in", ["oauth_id", "tenant", "remember"])]
         case "gmail":
-            return [("Sign-in", ["provider", "oauth_id", "remember"])]
+            return [addressPage, ("Sign-in", ["oauth_id", "remember"])]
         case "clear":
             return [("Mailbox", ["provider"])]
         default:
-            return [("Sending (SMTP)", ["provider", "smtp_address", "smtp_other_email", "smtp_user",
-                                        "smtp_server", "smtp_security", "save_smtp", "smtp_password"]),
-                    ("Reading (IMAP)", ["imap_address", "imap_other_email", "imap_user",
-                                        "imap_server", "imap_security", "save_imap", "imap_password", "ca"])]
+            return [addressPage,
+                    ("Sending (SMTP)", ["smtp_user", "smtp_server", "smtp_security",
+                                        "save_smtp", "smtp_password"]),
+                    ("Reading (IMAP)", ["imap_user", "imap_server", "imap_security",
+                                        "save_imap", "imap_password", "ca"])]
         }
     }
 
@@ -531,20 +533,20 @@ struct WalkthroughView: View {
     /// sending and reading pages. Validated on tap, as a refusal notice,
     /// not as a live label. The last page is validated on save.
     private var mailboxPageProblem: String? {
-        guard ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp") else { return nil }
+        guard mailboxText["provider"] ?? "smtp" != "clear" else { return nil }
         switch mailboxPageIndex {
         case 0:
-            if MailServers.isOther(mailboxText["smtp_address"] ?? "")
-                && !Plausible.email(mailboxText["smtp_other_email"] ?? "") {
-                return "Give the email address for the Other sending address."
+            if MailServers.isOther(mailboxText["mailbox_address"] ?? "")
+                && !Plausible.email(mailboxText["mailbox_other_email"] ?? "") {
+                return "Give the email address for Other."
             }
-            return (mailboxText["smtp_server"] ?? "").isEmpty ? "Give the SMTP server." : nil
+            return nil
         case 1:
-            if MailServers.isOther(mailboxText["imap_address"] ?? "")
-                && !Plausible.email(mailboxText["imap_other_email"] ?? "") {
-                return "Give the email address for the Other reading address."
-            }
-            return (mailboxText["imap_server"] ?? "").isEmpty ? "Give the IMAP server." : nil
+            return ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp")
+                && (mailboxText["smtp_server"] ?? "").isEmpty ? "Give the SMTP server." : nil
+        case 2:
+            return ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp")
+                && (mailboxText["imap_server"] ?? "").isEmpty ? "Give the IMAP server." : nil
         default: return nil
         }
     }
@@ -568,8 +570,8 @@ struct WalkthroughView: View {
                 mailboxToggles[field.id] = field.defOn
             }
             if let first = summary?.emails.first {
-                mailboxText["smtp_address"] = first
-                mailboxText["imap_address"] = first
+                mailboxText["mailbox_address"] = first
+                mailboxText["provider"] = MailServers.identifiedProvider(for: first)
             }
             if let saved = SavedMailSettings.load(fromPath: config.mailFile),
                saved.email.caseInsensitiveCompare(summary?.email ?? "") == .orderedSame {
@@ -590,6 +592,12 @@ struct WalkthroughView: View {
         mailboxToggles["remember"] = saved.remember
         mailboxToggles["save_smtp"] = saved.remember
         mailboxToggles["save_imap"] = saved.remember
+        if (summary?.emails ?? []).contains(saved.email) {
+            mailboxText["mailbox_address"] = saved.email
+        } else {
+            mailboxText["mailbox_address"] = MailServers.otherSentinel
+            mailboxText["mailbox_other_email"] = saved.email
+        }
         applySavedSide(side: "smtp", server: saved.smtpServer, security: saved.smtpSecurity, user: saved.smtpUser)
         applySavedSide(side: "imap", server: saved.imapServer, security: saved.imapSecurity, user: saved.imapUser)
     }
@@ -599,19 +607,13 @@ struct WalkthroughView: View {
         mailboxText[side + "_security"] = security
         mailboxText[side + "_user"] = user
         if side == "smtp" { suggestedSMTPServer = server } else { suggestedIMAPServer = server }
-        if (summary?.emails ?? []).contains(user) {
-            mailboxText[side + "_address"] = user
-        } else if !user.isEmpty {
-            mailboxText[side + "_address"] = MailServers.otherSentinel
-            mailboxText[side + "_other_email"] = user
-        }
     }
 
-    private func resolvedMailboxAddress(side: String) -> String {
-        if MailServers.isOther(mailboxText[side + "_address"] ?? "") {
-            return (mailboxText[side + "_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    private func resolvedMailboxAddress() -> String {
+        if MailServers.isOther(mailboxText["mailbox_address"] ?? "") {
+            return (mailboxText["mailbox_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return mailboxText[side + "_address"] ?? ""
+        return mailboxText["mailbox_address"] ?? ""
     }
 
     /// Fill one side from its address, as the CLI's configure does. User
@@ -620,7 +622,7 @@ struct WalkthroughView: View {
     /// last suggestion — a hand-edited server stays as-is.
     private func applyMailboxSideSuggestion(side: String, provider: String, force: Bool) {
         guard ["smtp", "bridge"].contains(provider) else { return }
-        let email = resolvedMailboxAddress(side: side)
+        let email = resolvedMailboxAddress()
         guard !email.isEmpty, let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
         let serverKey = side + "_server", securityKey = side + "_security", userKey = side + "_user"
         let lastSuggested = side == "smtp" ? suggestedSMTPServer : suggestedIMAPServer
@@ -640,42 +642,32 @@ struct WalkthroughView: View {
         applyMailboxSideSuggestion(side: "imap", provider: provider, force: true)
     }
 
-    private func handleMailboxAddressSelection(side: String, value: String) {
-        mailboxText[side + "_address"] = value
-        if MailServers.isOther(value) {
-            mailboxText[side + "_server"] = ""
-            mailboxText[side + "_security"] = ""
-            mailboxText[side + "_user"] = ""
-            mailboxText[side + "_other_email"] = ""
-            if side == "smtp" { suggestedSMTPServer = "" } else { suggestedIMAPServer = "" }
-            return
-        }
-        applyMailboxSideSuggestion(side: side, provider: mailboxText["provider"] ?? "smtp", force: false)
+    /// Picking an address identifies the provider from its domain and
+    /// suggests both sides' servers. Other waits for the typed address.
+    private func handleMailboxAddressSelection(_ value: String) {
+        mailboxText["mailbox_address"] = value
+        mailboxText["mailbox_other_email"] = ""
+        guard !MailServers.isOther(value) else { return }
+        mailboxText["provider"] = MailServers.identifiedProvider(for: value)
+        applyMailboxSideSuggestion(side: "smtp", provider: mailboxText["provider"] ?? "smtp", force: false)
+        applyMailboxSideSuggestion(side: "imap", provider: mailboxText["provider"] ?? "smtp", force: false)
     }
 
-    private func handleMailboxOtherEmailBlur(side: String) {
-        guard MailServers.isOther(mailboxText[side + "_address"] ?? "") else { return }
-        applyMailboxSideSuggestion(side: side, provider: mailboxText["provider"] ?? "smtp", force: false)
+    private func handleMailboxOtherEmailBlur() {
+        guard MailServers.isOther(mailboxText["mailbox_address"] ?? ""),
+              Plausible.email(resolvedMailboxAddress()) else { return }
+        mailboxText["provider"] = MailServers.identifiedProvider(for: resolvedMailboxAddress())
+        applyMailboxSideSuggestion(side: "smtp", provider: mailboxText["provider"] ?? "smtp", force: false)
+        applyMailboxSideSuggestion(side: "imap", provider: mailboxText["provider"] ?? "smtp", force: false)
     }
 
-    /// Live evaluation while typing: a plausible email in the "Other"
-    /// address box fills the side's server and security as it is typed,
-    /// and an email-shaped entry in the username box while Other is
-    /// picked (and no address has been given yet) counts as the address.
-    /// The fill must not depend on focus-loss timing alone.
-    private func handleMailboxTextChange(_ fieldID: String, _ value: String) {
-        guard ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp") else { return }
-        let side: String
-        switch fieldID {
-        case "smtp_other_email", "smtp_user": side = "smtp"
-        case "imap_other_email", "imap_user": side = "imap"
-        default: return
-        }
-        guard MailServers.isOther(mailboxText[side + "_address"] ?? ""), Plausible.email(value) else { return }
-        if fieldID.hasSuffix("_user"), (mailboxText[side + "_other_email"] ?? "").isEmpty {
-            mailboxText[side + "_other_email"] = value
-        }
-        applyMailboxSideSuggestion(side: side, provider: mailboxText["provider"] ?? "smtp", force: false)
+    /// Live evaluation while typing the Other address: a plausible email
+    /// identifies the provider and fills both sides' suggestions at once.
+    private func handleMailboxTextChange(_ value: String) {
+        guard MailServers.isOther(mailboxText["mailbox_address"] ?? ""), Plausible.email(value) else { return }
+        mailboxText["provider"] = MailServers.identifiedProvider(for: value)
+        applyMailboxSideSuggestion(side: "smtp", provider: mailboxText["provider"] ?? "smtp", force: false)
+        applyMailboxSideSuggestion(side: "imap", provider: mailboxText["provider"] ?? "smtp", force: false)
     }
 
     private func mailboxControl(_ field: Field) -> some View {
@@ -687,22 +679,20 @@ struct WalkthroughView: View {
                                           applyMailSuggestion(provider: value)
                                       }
                                   })
-        if field.id == "smtp_address" || field.id == "imap_address" {
-            let side = field.id.hasPrefix("smtp") ? "smtp" : "imap"
+        if field.id == "mailbox_address" {
             textBinding = Binding(get: { mailboxText[field.id] ?? field.def },
-                                  set: { handleMailboxAddressSelection(side: side, value: $0) })
+                                  set: { handleMailboxAddressSelection($0) })
         }
         return FieldControl(field: field,
                      textValue: textBinding,
                      toggleValue: Binding(get: { mailboxToggles[field.id] ?? field.defOn },
                                           set: { mailboxToggles[field.id] = $0 }),
                      labelAbove: true,
-                     addressOptions: ["smtp_address", "imap_address"].contains(field.id)
+                     addressOptions: field.id == "mailbox_address"
                         ? MailServers.addressOptions(emails: summary?.emails ?? []) : nil,
-                     onBlur: field.id == "smtp_other_email" ? { handleMailboxOtherEmailBlur(side: "smtp") }
-                        : field.id == "imap_other_email" ? { handleMailboxOtherEmailBlur(side: "imap") } : nil,
-                     onChange: ["smtp_other_email", "smtp_user", "imap_other_email", "imap_user"].contains(field.id)
-                        ? { handleMailboxTextChange(field.id, $0) } : nil)
+                     onBlur: field.id == "mailbox_other_email" ? { handleMailboxOtherEmailBlur() } : nil,
+                     onChange: field.id == "mailbox_other_email"
+                        ? { handleMailboxTextChange($0) } : nil)
     }
 
     private func saveMailbox() {

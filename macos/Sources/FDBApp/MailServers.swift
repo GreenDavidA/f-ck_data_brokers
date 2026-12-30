@@ -21,6 +21,19 @@ enum MailServers {
 
     static func isOther(_ value: String) -> Bool { value == otherSentinel }
 
+    /// The provider a domain belongs to, for pre-selecting the Provider
+    /// dropdown when an address is picked. A suggestion only: the CLI
+    /// never gates --mail by domain, and the dropdown stays editable
+    /// (a Gmail address can still go out by plain SMTP).
+    static func identifiedProvider(for email: String) -> String {
+        switch email.split(separator: "@").last.map { String($0).lowercased() } ?? "" {
+        case "gmail.com", "googlemail.com": return "gmail"
+        case "outlook.com", "hotmail.com", "live.com": return "graph"
+        case "proton.me", "protonmail.com": return "bridge"
+        default: return "smtp"
+        }
+    }
+
     struct Suggestion {
         let smtpServer: String
         let smtpSecurity: String

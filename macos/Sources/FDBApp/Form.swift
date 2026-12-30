@@ -517,8 +517,8 @@ struct ScreenView: View {
             var savedMailboxApplied = false
             if screen.id == "setup-mail", case .loaded(let summary) = records.load {
                 if let first = summary.emails.first {
-                    text["smtp_address"] = first
-                    text["imap_address"] = first
+                    text["mailbox_address"] = first
+                    text["provider"] = MailServers.identifiedProvider(for: first)
                 }
                 if let saved = SavedMailSettings.load(fromPath: records.config.mailFile),
                    saved.email.caseInsensitiveCompare(summary.email) == .orderedSame {
@@ -553,32 +553,30 @@ struct ScreenView: View {
         toggles["remember"] = saved.remember
         toggles["save_smtp"] = saved.remember
         toggles["save_imap"] = saved.remember
-        applySavedSide(side: "smtp", server: saved.smtpServer, security: saved.smtpSecurity,
-                       user: saved.smtpUser, emails: emails)
-        applySavedSide(side: "imap", server: saved.imapServer, security: saved.imapSecurity,
-                       user: saved.imapUser, emails: emails)
+        if emails.contains(saved.email) {
+            text["mailbox_address"] = saved.email
+        } else {
+            text["mailbox_address"] = MailServers.otherSentinel
+            text["mailbox_other_email"] = saved.email
+        }
+        applySavedSide(side: "smtp", server: saved.smtpServer, security: saved.smtpSecurity, user: saved.smtpUser)
+        applySavedSide(side: "imap", server: saved.imapServer, security: saved.imapSecurity, user: saved.imapUser)
     }
 
-    private func applySavedSide(side: String, server: String, security: String, user: String, emails: [String]) {
+    private func applySavedSide(side: String, server: String, security: String, user: String) {
         text[side + "_server"] = server
         text[side + "_security"] = security
         text[side + "_user"] = user
         if side == "smtp" { suggestedSMTPServer = server } else { suggestedIMAPServer = server }
-        if emails.contains(user) {
-            text[side + "_address"] = user
-        } else if !user.isEmpty {
-            text[side + "_address"] = MailServers.otherSentinel
-            text[side + "_other_email"] = user
-        }
     }
 
-    /// The email a side currently resolves to: the picked address, or the
+    /// The mailbox address currently resolved: the picked address, or the
     /// typed one when Other is picked. Empty means no suggestion yet.
-    private func resolvedAddress(side: String) -> String {
-        if MailServers.isOther(text[side + "_address"] ?? "") {
-            return (text[side + "_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    private func resolvedAddress() -> String {
+        if MailServers.isOther(text["mailbox_address"] ?? "") {
+            return (text["mailbox_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return text[side + "_address"] ?? ""
+        return text["mailbox_address"] ?? ""
     }
 
     /// Fill one side from its address, as the CLI's configure does: known
@@ -589,7 +587,7 @@ struct ScreenView: View {
     private func applySideSuggestion(side: String, force: Bool) {
         let provider = text["provider"] ?? "smtp"
         guard ["smtp", "bridge"].contains(provider) else { return }
-        let email = resolvedAddress(side: side)
+        let email = resolvedAddress()
         guard !email.isEmpty, let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
         let serverKey = side + "_server", securityKey = side + "_security", userKey = side + "_user"
         let lastSuggested = side == "smtp" ? suggestedSMTPServer : suggestedIMAPServer
@@ -611,46 +609,33 @@ struct ScreenView: View {
         applySideSuggestion(side: "imap", force: true)
     }
 
-    /// Picking an address fills its username and server suggestion; Other
-    /// blanks that side's values until an address is typed and left.
-    private func handleAddressSelection(side: String, value: String) {
-        text[side + "_address"] = value
-        if MailServers.isOther(value) {
-            text[side + "_server"] = ""
-            text[side + "_security"] = ""
-            text[side + "_user"] = ""
-            text[side + "_other_email"] = ""
-            if side == "smtp" { suggestedSMTPServer = "" } else { suggestedIMAPServer = "" }
-            return
-        }
-        applySideSuggestion(side: side, force: false)
+    /// Picking an address identifies the provider from its domain and
+    /// suggests both sides' servers. Other waits for the typed address.
+    private func handleAddressSelection(_ value: String) {
+        text["mailbox_address"] = value
+        text["mailbox_other_email"] = ""
+        guard !MailServers.isOther(value) else { return }
+        text["provider"] = MailServers.identifiedProvider(for: value)
+        applySideSuggestion(side: "smtp", force: false)
+        applySideSuggestion(side: "imap", force: false)
     }
 
-    /// The "Other" address, on focus loss: evaluate its domain and fill
-    /// the side's server suggestion, as picking a known address would.
-    private func handleOtherEmailBlur(side: String) {
-        guard MailServers.isOther(text[side + "_address"] ?? "") else { return }
-        applySideSuggestion(side: side, force: false)
+    private func handleOtherEmailBlur() {
+        guard MailServers.isOther(text["mailbox_address"] ?? ""),
+              Plausible.email(resolvedAddress()) else { return }
+        text["provider"] = MailServers.identifiedProvider(for: resolvedAddress())
+        applySideSuggestion(side: "smtp", force: false)
+        applySideSuggestion(side: "imap", force: false)
     }
 
-    /// Live evaluation while typing (see the walkthrough's mirror): a
-    /// plausible email in the "Other" address box, or an email-shaped
-    /// entry in the username box while Other is picked and no address
-    /// has been given yet, fills the side's server and security.
-    private func handleTextChange(_ fieldID: String, _ value: String) {
+    /// Live evaluation while typing the Other address: a plausible email
+    /// identifies the provider and fills both sides' suggestions at once.
+    private func handleTextChange(_ value: String) {
         guard screen.id == "setup-mail",
-              ["smtp", "bridge"].contains(text["provider"] ?? "smtp") else { return }
-        let side: String
-        switch fieldID {
-        case "smtp_other_email", "smtp_user": side = "smtp"
-        case "imap_other_email", "imap_user": side = "imap"
-        default: return
-        }
-        guard MailServers.isOther(text[side + "_address"] ?? ""), Plausible.email(value) else { return }
-        if fieldID.hasSuffix("_user"), (text[side + "_other_email"] ?? "").isEmpty {
-            text[side + "_other_email"] = value
-        }
-        applySideSuggestion(side: side, force: false)
+              MailServers.isOther(text["mailbox_address"] ?? ""), Plausible.email(value) else { return }
+        text["provider"] = MailServers.identifiedProvider(for: value)
+        applySideSuggestion(side: "smtp", force: false)
+        applySideSuggestion(side: "imap", force: false)
     }
 
     private var profileEmails: [String] {
@@ -664,10 +649,9 @@ struct ScreenView: View {
 
     private func control(_ field: Field) -> some View {
         var addressBinding = binding(field)
-        if field.id == "smtp_address" || field.id == "imap_address" {
-            let side = field.id.hasPrefix("smtp") ? "smtp" : "imap"
+        if field.id == "mailbox_address" {
             addressBinding = Binding(get: { text[field.id] ?? field.def },
-                                     set: { handleAddressSelection(side: side, value: $0) })
+                                     set: { handleAddressSelection($0) })
         }
         return FieldControl(field: field,
                      textValue: addressBinding,
@@ -678,12 +662,11 @@ struct ScreenView: View {
                      helpOverride: field.id == "region" ? RegionPrompt.help(for: text["country"] ?? "") : nil,
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil,
                      subdivisionOptions: field.id == "region" ? Subdivisions.options(for: text["country"] ?? "") : nil,
-                     addressOptions: ["smtp_address", "imap_address"].contains(field.id)
+                     addressOptions: field.id == "mailbox_address"
                         ? MailServers.addressOptions(emails: profileEmails) : nil,
-                     onBlur: field.id == "smtp_other_email" ? { handleOtherEmailBlur(side: "smtp") }
-                        : field.id == "imap_other_email" ? { handleOtherEmailBlur(side: "imap") } : nil,
-                     onChange: ["smtp_other_email", "smtp_user", "imap_other_email", "imap_user"].contains(field.id)
-                        ? { handleTextChange(field.id, $0) } : nil)
+                     onBlur: field.id == "mailbox_other_email" ? { handleOtherEmailBlur() } : nil,
+                     onChange: field.id == "mailbox_other_email"
+                        ? { handleTextChange($0) } : nil)
     }
 
     private func run() {
