@@ -109,14 +109,10 @@ final class MappingTests: XCTestCase {
         }
         XCTAssertTrue(ids("smtp").contains("smtp_server") && ids("smtp").contains("imap_user"))
         XCTAssertFalse(ids("smtp").contains("oauth_id"), "server providers never ask for a client ID")
-        XCTAssertFalse(ids("smtp").contains("smtp_password"), "passwords appear only when their own checkbox is ticked")
-        XCTAssertTrue(ids("smtp", ["save_smtp": true]).contains("smtp_password"))
-        XCTAssertFalse(ids("smtp", ["save_smtp": true]).contains("imap_password"),
-                       "the SMTP checkbox reveals only the SMTP password")
-        XCTAssertTrue(ids("smtp", ["save_imap": true]).contains("imap_password"))
-        XCTAssertFalse(ids("smtp", ["save_imap": true]).contains("smtp_password"),
-                       "the IMAP checkbox reveals only the IMAP password")
-        XCTAssertTrue(ids("bridge", ["save_smtp": true]).contains("smtp_password"), "bridge asks for passwords like smtp")
+        XCTAssertTrue(ids("smtp").contains("smtp_password"), "the password box always shows on the server pages")
+        XCTAssertTrue(ids("smtp").contains("imap_password"))
+        XCTAssertTrue(ids("bridge").contains("smtp_password"), "bridge asks for passwords like smtp")
+        XCTAssertFalse(ids("graph").contains("smtp_password"), "OAuth providers have no password boxes")
         XCTAssertTrue(ids("graph").contains("oauth_id") && ids("graph").contains("tenant"))
         XCTAssertFalse(ids("graph").contains("smtp_server"))
         XCTAssertTrue(ids("gmail").contains("oauth_id") && !ids("gmail").contains("tenant"),

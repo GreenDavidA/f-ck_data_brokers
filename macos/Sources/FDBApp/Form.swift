@@ -301,6 +301,10 @@ struct FieldControl: View {
     /// Called when a text field loses focus — the mailbox "Other" address
     /// fields evaluate their server suggestion then.
     var onBlur: (() -> Void)? = nil
+    /// Called with each new value as a text field is edited — the mailbox
+    /// "Other" address fields evaluate their server suggestion live, so
+    /// the fill never depends on focus-loss timing alone.
+    var onChange: ((String) -> Void)? = nil
 
     @FocusState private var focused: Bool
 
@@ -364,7 +368,7 @@ struct FieldControl: View {
                     Button("Clear") { textValue = "-" }
                 }
             } else {
-                TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
+                TextField(labelAbove ? "" : displayLabel, text: textBinding(), prompt: Text(field.placeholder))
                     .accessibilityLabel(displayLabel)
                     .focused($focused)
                     .onChange(of: focused) { if !focused { onBlur?() } }
@@ -388,6 +392,17 @@ struct FieldControl: View {
                 }
             }
         }
+    }
+
+    /// The text binding, reporting edits to `onChange` when one is set
+    /// (the mailbox "Other" fields evaluate live while typing).
+    private func textBinding() -> Binding<String> {
+        guard let onChange else { return $textValue }
+        return Binding(get: { textValue },
+                       set: { newValue in
+                           textValue = newValue
+                           onChange(newValue)
+                       })
     }
 
     @ViewBuilder
@@ -624,6 +639,26 @@ struct ScreenView: View {
         applySideSuggestion(side: side, force: false)
     }
 
+    /// Live evaluation while typing (see the walkthrough's mirror): a
+    /// plausible email in the "Other" address box, or an email-shaped
+    /// entry in the username box while Other is picked and no address
+    /// has been given yet, fills the side's server and security.
+    private func handleTextChange(_ fieldID: String, _ value: String) {
+        guard screen.id == "setup-mail",
+              ["smtp", "bridge"].contains(text["provider"] ?? "smtp") else { return }
+        let side: String
+        switch fieldID {
+        case "smtp_other_email", "smtp_user": side = "smtp"
+        case "imap_other_email", "imap_user": side = "imap"
+        default: return
+        }
+        guard MailServers.isOther(text[side + "_address"] ?? ""), Plausible.email(value) else { return }
+        if fieldID.hasSuffix("_user"), (text[side + "_other_email"] ?? "").isEmpty {
+            text[side + "_other_email"] = value
+        }
+        applySideSuggestion(side: side, force: false)
+    }
+
     private var profileEmails: [String] {
         if case .loaded(let summary) = records.load { return summary.emails }
         return []
@@ -669,7 +704,9 @@ struct ScreenView: View {
                      addressOptions: ["smtp_address", "imap_address"].contains(field.id)
                         ? MailServers.addressOptions(emails: profileEmails) : nil,
                      onBlur: field.id == "smtp_other_email" ? { handleOtherEmailBlur(side: "smtp") }
-                        : field.id == "imap_other_email" ? { handleOtherEmailBlur(side: "imap") } : nil)
+                        : field.id == "imap_other_email" ? { handleOtherEmailBlur(side: "imap") } : nil,
+                     onChange: ["smtp_other_email", "smtp_user", "imap_other_email", "imap_user"].contains(field.id)
+                        ? { handleTextChange(field.id, $0) } : nil)
     }
 
     private func run() {

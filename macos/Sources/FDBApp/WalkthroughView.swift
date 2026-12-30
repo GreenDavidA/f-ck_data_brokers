@@ -664,6 +664,26 @@ struct WalkthroughView: View {
         applyMailboxSideSuggestion(side: side, provider: mailboxText["provider"] ?? "smtp", force: false)
     }
 
+    /// Live evaluation while typing: a plausible email in the "Other"
+    /// address box fills the side's server and security as it is typed,
+    /// and an email-shaped entry in the username box while Other is
+    /// picked (and no address has been given yet) counts as the address.
+    /// The fill must not depend on focus-loss timing alone.
+    private func handleMailboxTextChange(_ fieldID: String, _ value: String) {
+        guard ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp") else { return }
+        let side: String
+        switch fieldID {
+        case "smtp_other_email", "smtp_user": side = "smtp"
+        case "imap_other_email", "imap_user": side = "imap"
+        default: return
+        }
+        guard MailServers.isOther(mailboxText[side + "_address"] ?? ""), Plausible.email(value) else { return }
+        if fieldID.hasSuffix("_user"), (mailboxText[side + "_other_email"] ?? "").isEmpty {
+            mailboxText[side + "_other_email"] = value
+        }
+        applyMailboxSideSuggestion(side: side, provider: mailboxText["provider"] ?? "smtp", force: false)
+    }
+
     private func mailboxControl(_ field: Field) -> some View {
         var textBinding = Binding(get: { mailboxText[field.id] ?? field.def },
                                   set: { value in
@@ -686,7 +706,9 @@ struct WalkthroughView: View {
                      addressOptions: ["smtp_address", "imap_address"].contains(field.id)
                         ? MailServers.addressOptions(emails: summary?.emails ?? []) : nil,
                      onBlur: field.id == "smtp_other_email" ? { handleMailboxOtherEmailBlur(side: "smtp") }
-                        : field.id == "imap_other_email" ? { handleMailboxOtherEmailBlur(side: "imap") } : nil)
+                        : field.id == "imap_other_email" ? { handleMailboxOtherEmailBlur(side: "imap") } : nil,
+                     onChange: ["smtp_other_email", "smtp_user", "imap_other_email", "imap_user"].contains(field.id)
+                        ? { handleMailboxTextChange(field.id, $0) } : nil)
     }
 
     private func saveMailbox() {

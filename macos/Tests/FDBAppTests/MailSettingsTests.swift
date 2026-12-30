@@ -18,14 +18,14 @@ final class MailSettingsTests: XCTestCase {
         {"email": "avery@example.com", "transport": "smtp", "remember": true,
          "SMTP": {"server": "smtp.example.com:587", "security": "starttls", "user": "avery@example.com"},
          "IMAP": {"server": "imap.example.com:993", "security": "ssl", "user": "avery@example.com"},
-         "ca": "/home/avery/ca.pem"}
+         "ca": "ca.pem"}
         """)
         XCTAssertEqual(saved?.provider, "smtp")
         XCTAssertEqual(saved?.smtpServer, "smtp.example.com:587")
         XCTAssertEqual(saved?.smtpSecurity, "starttls")
         XCTAssertEqual(saved?.imapServer, "imap.example.com:993")
         XCTAssertEqual(saved?.imapUser, "avery@example.com")
-        XCTAssertEqual(saved?.ca, "/home/avery/ca.pem")
+        XCTAssertEqual(saved?.ca, "ca.pem")
         XCTAssertTrue(saved?.remember ?? false)
     }
 

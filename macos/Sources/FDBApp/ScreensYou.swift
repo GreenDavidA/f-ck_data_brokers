@@ -133,10 +133,11 @@ enum YouScreens {
 
     /// Which mailbox fields the current answers ask for: the CLI prompts
     /// only for the chosen provider's questions (servers for smtp/bridge,
-    /// a client ID for the OAuth providers, a tenant only for graph),
-    /// and for a password only when that page's own checkbox is ticked.
-    /// Both the Mailbox screen and the walkthrough's inline step render
-    /// through this, so the two never drift.
+    /// a client ID for the OAuth providers, a tenant only for graph).
+    /// The password boxes always show on the server pages — the Save
+    /// checkbox decides whether a password is saved, not whether the
+    /// box exists. Both the Mailbox screen and the walkthrough's inline
+    /// step render through this, so the two never drift.
     static func visibleFields(_ fields: [Field], provider: String, toggles: [String: Bool],
                               text: [String: String] = [:]) -> [Field] {
         fields.filter { field in
@@ -144,8 +145,7 @@ enum YouScreens {
             case "provider": return true
             case "remember": return ["graph", "gmail"].contains(provider)
             case "save_smtp", "save_imap": return ["smtp", "bridge"].contains(provider)
-            case "smtp_password": return ["smtp", "bridge"].contains(provider) && (toggles["save_smtp"] ?? false)
-            case "imap_password": return ["smtp", "bridge"].contains(provider) && (toggles["save_imap"] ?? false)
+            case "smtp_password", "imap_password": return ["smtp", "bridge"].contains(provider)
             case "smtp_address", "imap_address": return ["smtp", "bridge"].contains(provider)
             case "smtp_other_email": return ["smtp", "bridge"].contains(provider)
                 && MailServers.isOther(text["smtp_address"] ?? "")
