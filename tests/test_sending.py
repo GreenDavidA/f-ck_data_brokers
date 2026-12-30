@@ -383,6 +383,20 @@ class BrokerAddressTests(FdbCase):
         self.assertEqual([r['state'] for r in made], ['draft', 'draft', 'sent', 'sent', 'sent'], 'a full mailbox is not a dead address either')
         self.assertTrue(outbound.sending_limit((550, b'5.2.2 Submission quota exceeded')), 'some providers use this code for your own quota')
 
+    def test_a_sender_your_mail_server_does_not_accept_marks_no_broker_address_dead(self):
+        """Postfix gives its answer about the sender at the recipient (smtpd_delay_reject), the step at which a server says an
+        address does not exist. With a per-broker address the account may not send from, every broker was marked dead."""
+        made, to = self.five_letters()
+        words = b'5.7.1 <example-broker-1@optout.example.net>: Sender address rejected: not owned by user avery@example.com'
+        tried, _, stopped = self.send_refusing({address: smtplib.SMTPRecipientsRefused({address: (553, words)}) for address in to})
+        self.assertEqual(tried, to[:3], 'the same refusal three times in a row stops the run')
+        self.assertIn('not owned by user', stopped)
+        self.assertEqual([r['state'] for r in made], ['draft'] * 5)
+        self.assertFalse(any('bounced_to' in r for r in made))
+        self.assertEqual(self.send_refusing({})[0], to[3:] + to[:3], 'once the sender is accepted, every letter goes')
+        self.assertFalse(outbound.not_the_address((550, b'5.1.1 The email account that you tried to reach does not exist')))
+        self.assertFalse(outbound.not_the_address((550, b'5.7.1 Daily sending quota exceeded')), 'a sending limit still stops the run at once')
+
     def test_three_refusals_in_a_row_stop_the_run_and_the_next_one_starts_with_other_letters(self):
         made, to = self.five_letters()
         spam = {address: smtplib.SMTPDataError(554, b'5.7.1 Message rejected as spam') for address in to[:3]}
