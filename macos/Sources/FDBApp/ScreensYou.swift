@@ -53,7 +53,8 @@ enum YouScreens {
             + "manager — which is what scheduled runs use. The tool saves both together when either is ticked, and asks "
             + "for the SMTP password first.",
         fields: [
-            Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]), def: "smtp"),
+            Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]),
+                  help: "Graph is for Microsoft accounts, Gmail for Google accounts, Bridge for Proton Mail. The tool does not check the provider against your email's domain — pick the one your mailbox actually uses.", def: "smtp"),
             Field(id: "smtp_address", label: "Sending email address", kind: .text,
                   help: "The address letters leave from. Pick one of your addresses, or Other to type one not in your details."),
             Field(id: "smtp_other_email", label: "Email address", kind: .text, placeholder: "e.g. avery@example.com",
