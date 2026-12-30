@@ -73,6 +73,7 @@ struct WalkthroughView: View {
     @State private var inlineRefusal = ""
     @State private var inlineResult = ""
     @State private var inlineSeededID = ""
+    @State private var showInlineWarning = false
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -352,6 +353,16 @@ struct WalkthroughView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { seedInline(screen) }
+        .confirmationDialog("Write to them anyway?", isPresented: $showInlineWarning) {
+            Button("Write anyway", role: .destructive) {
+                inlineToggles["warning"] = true
+                runInline(step: step, screen: screen)
+            }
+            Button("Not yet", role: .cancel) {}
+        } message: {
+            Text("Some companies may not have you yet. This letter gives them your name and email. "
+                + "Writing anyway records this once — it will not be asked again.")
+        }
     }
 
     private func inlineValues(_ screen: Screen) -> Values {
@@ -405,6 +416,13 @@ struct WalkthroughView: View {
     }
 
     private func runInline(step: WalkthroughStep, screen: Screen) {
+        // First-time warning as a yes/no dialog, as on the sidebar screen:
+        // "Write anyway" sets the toggle and re-enters; "Not yet" runs
+        // nothing, as answering n at the CLI writes nothing.
+        if screen.id == "letters" && records.facts.warningNeeded && !(inlineToggles["warning"] ?? false) {
+            showInlineWarning = true
+            return
+        }
         let values = inlineValues(screen)
         inlineRefusal = screen.check(values) ?? ""
         if !inlineRefusal.isEmpty { inlineResult = ""; return }
@@ -538,7 +556,21 @@ struct WalkthroughView: View {
             for field in YouScreens.mailbox.fields where field.kind == .toggle {
                 mailboxToggles[field.id] = field.defOn
             }
+            applyMailSuggestion(provider: mailboxText["provider"] ?? "smtp")
         }
+    }
+
+    /// Prefill the servers from the saved profile email's domain, as the
+    /// CLI's configure does. Server fields, security and user only.
+    private func applyMailSuggestion(provider: String) {
+        guard let email = summary?.email, !email.isEmpty,
+              let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
+        mailboxText["smtp_server"] = suggestion.smtpServer
+        mailboxText["smtp_security"] = suggestion.smtpSecurity
+        mailboxText["smtp_user"] = email
+        mailboxText["imap_server"] = suggestion.imapServer
+        mailboxText["imap_security"] = suggestion.imapSecurity
+        mailboxText["imap_user"] = email
     }
 
     private func mailboxControl(_ field: Field) -> some View {
@@ -546,7 +578,10 @@ struct WalkthroughView: View {
                      textValue: Binding(get: { mailboxText[field.id] ?? field.def },
                                         set: { value in
                                             mailboxText[field.id] = value
-                                            if field.id == "provider" { mailboxPage = 0 }
+                                            if field.id == "provider" {
+                                                mailboxPage = 0
+                                                applyMailSuggestion(provider: value)
+                                            }
                                         }),
                      toggleValue: Binding(get: { mailboxToggles[field.id] ?? field.defOn },
                                           set: { mailboxToggles[field.id] = $0 }),

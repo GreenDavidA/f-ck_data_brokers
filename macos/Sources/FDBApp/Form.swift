@@ -389,6 +389,9 @@ struct ScreenView: View {
     @State private var lastRun = ""
     @State private var lastOK = false
     @State private var refusal = ""
+    /// The one-time warning is a confirmation dialog, not a field: the
+    /// hidden warning toggle is set only from its "Write anyway" button.
+    @State private var showWarningConfirm = false
 
     var body: some View {
         Form {
@@ -415,6 +418,10 @@ struct ScreenView: View {
                     ForEach(screen.fields.filter { ["reply_only", "alias_domain", "country", "city", "region", "place"].contains($0.id) }) { field in
                         control(field)
                     }
+                } else if screen.id == "letters" {
+                    // The warning is asked as a confirmation dialog on Run,
+                    // never as a field — see showWarningConfirm.
+                    ForEach(screen.fields.filter { $0.id != "warning" }) { field in control(field) }
                 } else if screen.id == "setup-mail" {
                     // Only the fields the chosen provider asks for: see
                     // YouScreens.visibleFields, shared with the walkthrough.
@@ -454,13 +461,42 @@ struct ScreenView: View {
         .formStyle(.grouped)
         .navigationTitle(screen.title)
         .onAppear(perform: seed)
+        .onChange(of: text["provider"]) { applyMailSuggestion() }
+        .confirmationDialog("Write to them anyway?", isPresented: $showWarningConfirm) {
+            Button("Write anyway", role: .destructive) {
+                toggles["warning"] = true
+                run()
+            }
+            Button("Not yet", role: .cancel) {}
+        } message: {
+            Text("Some companies may not have you yet. This letter gives them your name and email. "
+                + "Writing anyway records this once — it will not be asked again.")
+        }
     }
 
     private func seed() {
         if text.isEmpty {
             for field in screen.fields where field.kind != .toggle { text[field.id] = field.def }
             for field in screen.fields where field.kind == .toggle { toggles[field.id] = field.defOn }
+            applyMailSuggestion()
         }
+    }
+
+    /// Prefill the servers from the profile email's domain, as the CLI's
+    /// configure does: known providers get their hosts, Bridge its local
+    /// ones, unknown domains nothing. Server fields, security and user
+    /// only — never passwords or the CA file.
+    private func applyMailSuggestion() {
+        guard screen.id == "setup-mail" else { return }
+        guard case .loaded(let summary) = records.load, !summary.email.isEmpty,
+              let suggestion = MailServers.suggestion(for: summary.email,
+                                                      provider: text["provider"] ?? "smtp") else { return }
+        text["smtp_server"] = suggestion.smtpServer
+        text["smtp_security"] = suggestion.smtpSecurity
+        text["smtp_user"] = summary.email
+        text["imap_server"] = suggestion.imapServer
+        text["imap_security"] = suggestion.imapSecurity
+        text["imap_user"] = summary.email
     }
 
     private func binding(_ field: Field) -> Binding<String> {
@@ -497,6 +533,13 @@ struct ScreenView: View {
     }
 
     private func run() {
+        // First-time warning: ask as a yes/no dialog before anything runs.
+        // "Write anyway" sets the warning toggle and re-enters here; "Not
+        // yet" runs nothing, as answering n at the CLI writes nothing.
+        if screen.id == "letters" && records.facts.warningNeeded && !(toggles["warning"] ?? false) {
+            showWarningConfirm = true
+            return
+        }
         if screen.id == "setup-profile", let first = emailEntries.first {
             text["email"] = first
             text["email2"] = emailEntries.dropFirst().joined(separator: ", ")
