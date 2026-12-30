@@ -97,6 +97,29 @@ enum YouScreens {
         },
         requiresProfile: true)  // D11: the CLI asks for mail settings only once a profile exists (clear excepted)
 
+    /// Which mailbox fields the current answers ask for: the CLI prompts
+    /// only for the chosen provider's questions (servers for smtp/bridge,
+    /// a client ID for the OAuth providers, a tenant only for graph),
+    /// and for passwords only when saving them. Both the Mailbox screen
+    /// and the walkthrough's inline step render through this, so the two
+    /// never drift.
+    static func visibleFields(_ fields: [Field], provider: String, remember: Bool) -> [Field] {
+        fields.filter { field in
+            switch field.id {
+            case "provider": return true
+            case "remember": return provider != "clear"
+            case "smtp_password", "imap_password":
+                return remember && ["smtp", "bridge"].contains(provider)
+            case "smtp_server", "smtp_security", "smtp_user",
+                 "imap_server", "imap_security", "imap_user", "ca":
+                return ["smtp", "bridge"].contains(provider)
+            case "oauth_id": return ["graph", "gmail"].contains(provider)
+            case "tenant": return provider == "graph"
+            default: return true
+            }
+        }
+    }
+
     static let simplelogin = Screen(
         id: "setup-simplelogin", title: "SimpleLogin aliases",
         blurb: "Send through a SimpleLogin alias per broker (paid service), a specific alias ID, or switch it off.",

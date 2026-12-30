@@ -60,6 +60,11 @@ struct WalkthroughView: View {
     /// The list download is automatic, once per wizard appearance — not a step
     /// the user has to ask for.
     @State private var listAttempted = false
+    // The mailbox step is inline, like the details step: its fields live here.
+    @State private var mailboxText: [String: String] = [:]
+    @State private var mailboxToggles: [String: Bool] = [:]
+    @State private var mailboxRefusal = ""
+    @State private var mailboxResult = ""
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -195,6 +200,11 @@ struct WalkthroughView: View {
                 // fields here instead of a sheet: no Skip, only Exit (back to the
                 // Dashboard) or Next (save, then move on).
                 profileForm
+            } else if step == .mailbox {
+                // Inline too, not a sheet: the provider-conditional fields
+                // (servers, or an OAuth client ID, a tenant only for
+                // Microsoft) render here, with Save instead of a Run.
+                mailboxForm
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
@@ -307,6 +317,106 @@ struct WalkthroughView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { seedProfile() }
+    }
+
+    // MARK: Mailbox, inline
+
+    private var mailboxForm: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
+                              icon: ScreenIcon.forID("setup-mail"), title: WalkthroughStep.mailbox.title,
+                              blurb: WalkthroughStep.mailbox.blurb)
+            Text(WalkthroughStep.mailbox.detail).font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
+                                                 provider: mailboxText["provider"] ?? "smtp",
+                                                 remember: mailboxToggles["remember"] ?? false)) { field in
+                    mailboxControl(field)
+                }
+            }
+            .frame(maxWidth: 560)
+            Spacer()
+            if !mailboxRefusal.isEmpty {
+                Notice(kind: .warning, text: mailboxRefusal)
+            }
+            if !mailboxResult.isEmpty {
+                Notice(kind: .success, text: mailboxResult)
+            }
+            if let blocker = mailboxBlocker {
+                Text(blocker).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
+                    .buttonStyle(.borderless)
+                Spacer()
+                Button("Skip this step") { advance() }
+                Button("Save and continue") { saveMailbox() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(tool.busy || mailboxBlocker != nil)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { seedMailbox() }
+    }
+
+    private var mailboxValues: Values {
+        var values = Values(text: [:], toggles: [:])
+        for field in YouScreens.mailbox.fields {
+            values.text[field.id] = mailboxText[field.id] ?? field.def
+            values.toggles[field.id] = mailboxToggles[field.id] ?? field.defOn
+        }
+        return values
+    }
+
+    private var mailboxBlocker: String? { YouScreens.mailbox.check(mailboxValues) }
+
+    private func seedMailbox() {
+        if mailboxText.isEmpty {
+            for field in YouScreens.mailbox.fields where field.kind != .toggle {
+                mailboxText[field.id] = field.def
+            }
+            for field in YouScreens.mailbox.fields where field.kind == .toggle {
+                mailboxToggles[field.id] = field.defOn
+            }
+        }
+    }
+
+    private func mailboxControl(_ field: Field) -> some View {
+        FieldControl(field: field,
+                     textValue: Binding(get: { mailboxText[field.id] ?? field.def },
+                                        set: { mailboxText[field.id] = $0 }),
+                     toggleValue: Binding(get: { mailboxToggles[field.id] ?? field.defOn },
+                                          set: { mailboxToggles[field.id] = $0 }),
+                     labelAbove: true)
+    }
+
+    private func saveMailbox() {
+        let values = mailboxValues
+        if !records.facts.hasProfile && values.v("provider") != "clear" {
+            mailboxRefusal = "Mailbox needs your details first: go back and save them before configuring mail."
+            mailboxResult = ""
+            return
+        }
+        mailboxRefusal = YouScreens.mailbox.check(values) ?? ""
+        if !mailboxRefusal.isEmpty { mailboxResult = ""; return }
+        mailboxResult = ""
+        let built = YouScreens.mailbox.build(values, records.facts)
+        let secrets = YouScreens.mailbox.fields.filter { $0.kind == .secret }
+            .compactMap { mailboxText[$0.id] }.filter { !$0.isEmpty }
+        Task {
+            let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
+            records.refresh()
+            if result.ok {
+                // The mailbox is optional: a successful clear counts too.
+                // Advance to the next step; Done is re-checked from mail.json.
+                selectedStep = stepIndex + 1 < WalkthroughStep.allCases.count
+                    ? WalkthroughStep.allCases[stepIndex + 1] : nil
+            } else {
+                mailboxRefusal = "It stopped (exit \(result.status)) — its words are in the Log."
+            }
+        }
     }
 
     /// Page 1 needs the CLI's two hard requirements before Next: a name with

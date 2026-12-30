@@ -91,6 +91,22 @@ final class MappingTests: XCTestCase {
         XCTAssertNil(screen.check(values(["provider": "bridge"])), "without saving, no password is asked")
         XCTAssertEqual(screen.fields.first { $0.id == "remember" }?.label,
                        "Save passwords in the system password manager")
+
+        // The provider decides which fields are asked for, and the
+        // Microsoft tenant only appears for graph.
+        func ids(_ provider: String, _ remember: Bool = false) -> [String] {
+            YouScreens.visibleFields(screen.fields, provider: provider, remember: remember).map(\.id)
+        }
+        XCTAssertTrue(ids("smtp").contains("smtp_server") && ids("smtp").contains("imap_user"))
+        XCTAssertFalse(ids("smtp").contains("oauth_id"), "server providers never ask for a client ID")
+        XCTAssertFalse(ids("smtp").contains("smtp_password"), "passwords appear only when saving")
+        XCTAssertTrue(ids("smtp", true).contains("smtp_password") && ids("smtp", true).contains("imap_password"))
+        XCTAssertTrue(ids("bridge", true).contains("smtp_password"), "bridge asks for passwords like smtp")
+        XCTAssertTrue(ids("graph").contains("oauth_id") && ids("graph").contains("tenant"))
+        XCTAssertFalse(ids("graph").contains("smtp_server"))
+        XCTAssertTrue(ids("gmail").contains("oauth_id") && !ids("gmail").contains("tenant"),
+                      "tenant is Microsoft-only")
+        XCTAssertEqual(ids("clear"), ["provider"], "clear asks for nothing else")
     }
 
     func test_telecom_pipes_the_number_only_when_the_tool_would_ask() {
