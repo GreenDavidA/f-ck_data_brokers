@@ -138,6 +138,19 @@ final class RecordsTests: XCTestCase {
         XCTAssertEqual(summary.emails, ["avery@example.com", "avery2@example.com", "avery3@example.com"])
     }
 
+    func test_summarize_carries_the_saved_location_for_prefilling() throws {
+        let summary = StateSummary.summarize(try decode("""
+        {"profile": {"name": "Avery", "email": "avery@example.com", "city": "Salem",
+                     "region": "Oregon", "country": "United States", "place": "oregon",
+                     "alias_domain": "optout.example.com", "reply_only": true}}
+        """))
+        XCTAssertEqual(summary.city, "Salem")
+        XCTAssertEqual(summary.region, "Oregon")
+        XCTAssertEqual(summary.country, "United States")
+        XCTAssertEqual(summary.aliasDomain, "optout.example.com")
+        XCTAssertTrue(summary.replyOnly)
+    }
+
     func test_summarize_without_others_has_only_the_first() throws {
         let summary = StateSummary.summarize(try decode("""
         {"profile": {"name": "Avery", "email": "avery@example.com", "place": "oregon"}}

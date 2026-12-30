@@ -13,7 +13,12 @@ struct FDBState: Decodable {
         let name: String?
         let email: String?
         let email2: String?
+        let city: String?
+        let region: String?
+        let country: String?
         let place: String?
+        let alias_domain: String?
+        let reply_only: Bool?
     }
 
     struct Request: Decodable {
@@ -56,7 +61,12 @@ struct Summary {
     /// Every address in the profile, first (top) address first, then the
     /// comma-separated others — person.own_emails, read-only.
     var emails: [String] = []
+    var city = ""
+    var region = ""
+    var country = ""
     var place = ""
+    var aliasDomain = ""
+    var replyOnly = false
     var total = 0
     var byPhrase: [String: Int] = [:]  // tracker.request_states words, sorted in the view
     var drafts = 0        // email drafts: state draft, via != form (records.unsent's first-letter shape)
@@ -151,7 +161,12 @@ enum StateSummary {
         if let profile = state.profile {
             summary.name = profile.name ?? ""
             summary.email = profile.email ?? ""
+            summary.city = profile.city ?? ""
+            summary.region = profile.region ?? ""
+            summary.country = profile.country ?? ""
             summary.place = profile.place ?? ""
+            summary.aliasDomain = profile.alias_domain ?? ""
+            summary.replyOnly = profile.reply_only ?? false
             var seen = Set<String>()
             for address in [profile.email ?? ""] + (profile.email2 ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } {
                 if !address.isEmpty, seen.insert(address).inserted { summary.emails.append(address) }

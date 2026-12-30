@@ -509,6 +509,18 @@ struct ScreenView: View {
                 text["smtp_address"] = first
                 text["imap_address"] = first
             }
+            // Re-running setup shows the saved answers as defaults, as the
+            // CLI's prompts do; blank still keeps them.
+            if screen.id == "setup-profile", case .loaded(let summary) = records.load, summary.hasProfile {
+                text["name"] = summary.name
+                text["alias_domain"] = summary.aliasDomain
+                text["country"] = summary.country
+                text["city"] = summary.city
+                text["region"] = summary.region
+                text["place"] = summary.place
+                toggles["reply_only"] = summary.replyOnly
+                emailEntries = summary.emails
+            }
             applyMailSuggestion()
         }
     }

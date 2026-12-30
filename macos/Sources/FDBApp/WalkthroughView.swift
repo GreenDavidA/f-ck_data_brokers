@@ -57,6 +57,11 @@ struct WalkthroughView: View {
     // Page 3 duplicates the mailing location, by default the same as page 2.
     @State private var sameAsMailing = true
     @State private var jurisdictionText: [String: String] = [:]
+    /// The saved place, kept when a re-entered wizard's jurisdiction page
+    /// still derives the mailing location's place: a prefilled save must
+    /// not silently change the law the letters quote.
+    @State private var preservedPlace = ""
+    @State private var jurisdictionEdited = false
     /// The list download is automatic, once per wizard appearance — not a step
     /// the user has to ask for.
     @State private var listAttempted = false
@@ -724,6 +729,7 @@ struct WalkthroughView: View {
             Toggle("Same as mailing location", isOn: Binding(
                 get: { sameAsMailing },
                 set: { newValue in
+                    jurisdictionEdited = true
                     sameAsMailing = newValue
                     if !newValue && jurisdictionText.isEmpty {
                         jurisdictionText = ["country": profileText["country"] ?? "",
@@ -753,7 +759,7 @@ struct WalkthroughView: View {
     private func jurisdictionBinding(_ field: Field) -> Binding<String> {
         Binding(
             get: { sameAsMailing ? (profileText[field.id] ?? field.def) : (jurisdictionText[field.id] ?? field.def) },
-            set: { jurisdictionText[field.id] = $0 })
+            set: { jurisdictionText[field.id] = $0; jurisdictionEdited = true })
     }
 
     private func jurisdictionControl(_ field: Field) -> some View {
@@ -773,6 +779,31 @@ struct WalkthroughView: View {
             }
             for field in YouScreens.profile.fields where field.kind == .toggle {
                 profileToggles[field.id] = field.defOn
+            }
+            // Re-entering fills the saved profile, as the CLI's setup does
+            // (its prompts show the saved answer as the default): only the
+            // changed answers need typing again.
+            if let summary, summary.hasProfile {
+                profileText["name"] = summary.name
+                profileText["alias_domain"] = summary.aliasDomain
+                profileText["country"] = summary.country
+                profileText["region"] = summary.region
+                profileText["city"] = summary.city
+                profileToggles["reply_only"] = summary.replyOnly
+                emailEntries = summary.emails
+                preservedPlace = summary.place
+                if Places.jurisdictionKey(country: summary.country, region: summary.region) == summary.place {
+                    sameAsMailing = true
+                } else {
+                    // The saved place came from a different jurisdiction
+                    // than the mailing location: keep the mailing values
+                    // on page 3 for editing, and preserve the saved place
+                    // until the jurisdiction is actually changed.
+                    sameAsMailing = false
+                    jurisdictionText = ["country": summary.country, "region": summary.region,
+                                        "city": summary.city]
+                    jurisdictionEdited = false
+                }
             }
         }
     }
@@ -811,9 +842,12 @@ struct WalkthroughView: View {
         // The place is derived from the jurisdiction page, not picked directly:
         // the mailing location when the two are the same, the separate
         // jurisdiction values otherwise.
-        profileText["place"] = Places.jurisdictionKey(
+        let computedPlace = Places.jurisdictionKey(
             country: sameAsMailing ? (profileText["country"] ?? "") : (jurisdictionText["country"] ?? ""),
             region: sameAsMailing ? (profileText["region"] ?? "") : (jurisdictionText["region"] ?? ""))
+        profileText["place"] = (!sameAsMailing && !jurisdictionEdited && !preservedPlace.isEmpty
+                                    && computedPlace != preservedPlace)
+            ? preservedPlace : computedPlace
         let values = Values(text: profileText, toggles: profileToggles)
         profileRefusal = YouScreens.profile.check(values) ?? ""
         if !profileRefusal.isEmpty { profileResult = ""; return }

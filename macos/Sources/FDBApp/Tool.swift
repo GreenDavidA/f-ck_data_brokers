@@ -20,7 +20,11 @@ final class Config: ObservableObject {
         repoPath = defaults.string(forKey: "fdb.repoPath") ?? ""
         pythonPath = defaults.string(forKey: "fdb.pythonPath") ?? "/usr/bin/python3"
         fdbHome = defaults.string(forKey: "fdb.fdbHome") ?? ""
-        showWalkthrough = defaults.bool(forKey: "fdb.showWalkthrough")
+        // Explicit re-entry (Dashboard / Settings) only lasts for this
+        // launch: a stored true would force the wizard on every start,
+        // even with every step Done. The isComplete gate reopens it when
+        // a step is genuinely unfinished.
+        showWalkthrough = false
         walkthroughDismissed = defaults.bool(forKey: "fdb.walkthroughDismissed")
         introSeen = defaults.bool(forKey: "fdb.introSeen")
     }

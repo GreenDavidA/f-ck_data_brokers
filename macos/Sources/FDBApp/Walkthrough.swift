@@ -73,7 +73,9 @@ enum WalkthroughStep: CaseIterable, Identifiable {
         switch self {
         case .details: return summary.hasProfile && summary.placeValid
         case .mailbox: return mail.exists
-        case .letters: return summary.drafts > 0 || summary.formsWaiting > 0
+        // Drafts written, or already sent: once the first set is sent the
+        // drafts count drops to zero, and the step must stay Done.
+        case .letters: return summary.drafts > 0 || summary.formsWaiting > 0 || summary.sentCount > 0
         case .send: return summary.sentCount > 0
         }
     }

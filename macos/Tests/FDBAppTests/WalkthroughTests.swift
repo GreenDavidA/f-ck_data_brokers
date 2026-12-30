@@ -32,9 +32,14 @@ final class WalkthroughTests: XCTestCase {
         summary.formsWaiting = 1
         XCTAssertTrue(done(.letters, summary), "a form sheet counts as having drafts")
 
-        XCTAssertFalse(done(.send, summary))
+        summary.drafts = 0
+        summary.formsWaiting = 0
         summary.sentCount = 1
+        XCTAssertTrue(done(.letters, summary), "letters already sent stay Done once the drafts are gone")
+
         XCTAssertTrue(done(.send, summary))
+        summary.sentCount = 0
+        XCTAssertFalse(done(.send, summary))
     }
 
     func test_completion_is_done_or_skipped_and_state_truth_wins() {
