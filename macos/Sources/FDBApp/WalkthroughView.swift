@@ -65,6 +65,7 @@ struct WalkthroughView: View {
     @State private var mailboxToggles: [String: Bool] = [:]
     @State private var mailboxRefusal = ""
     @State private var mailboxResult = ""
+    @State private var mailboxPage = 0
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -321,44 +322,76 @@ struct WalkthroughView: View {
 
     // MARK: Mailbox, inline
 
+    /// SMTP and IMAP on different pages, as the CLI asks for them in
+    /// separate blocks (CA after IMAP, passwords last). OAuth providers
+    /// ask for a client ID instead, tenant only for Microsoft, so they
+    /// fit on one page; clear asks for nothing else.
+    private var mailboxPages: [(title: String, ids: [String])] {
+        switch mailboxText["provider"] ?? "smtp" {
+        case "graph":
+            return [("Sign-in", ["provider", "oauth_id", "tenant", "remember"])]
+        case "gmail":
+            return [("Sign-in", ["provider", "oauth_id", "remember"])]
+        case "clear":
+            return [("Mailbox", ["provider"])]
+        default:
+            return [("Sending (SMTP)", ["provider", "smtp_server", "smtp_security", "smtp_user"]),
+                    ("Reading (IMAP)", ["imap_server", "imap_security", "imap_user", "ca"]),
+                    ("Save passwords", ["remember", "smtp_password", "imap_password"])]
+        }
+    }
+
+    private var mailboxPageIndex: Int { min(mailboxPage, mailboxPages.count - 1) }
+
     private var mailboxForm: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let page = mailboxPages[mailboxPageIndex]
+        let isLast = mailboxPageIndex + 1 >= mailboxPages.count
+        return VStack(alignment: .leading, spacing: 16) {
             WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
+                              pageText: "page \(mailboxPageIndex + 1) of \(mailboxPages.count)",
                               icon: ScreenIcon.forID("setup-mail"), title: WalkthroughStep.mailbox.title,
-                              blurb: WalkthroughStep.mailbox.blurb)
+                              blurb: page.title)
             Text(WalkthroughStep.mailbox.detail).font(.callout).foregroundStyle(.secondary)
-            // The server providers have more fields than a pane is tall:
-            // scroll the fields, keep the header and footer pinned.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
-                                                     provider: mailboxText["provider"] ?? "smtp",
-                                                     remember: mailboxToggles["remember"] ?? false)) { field in
-                        mailboxControl(field)
-                    }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
+                                                 provider: mailboxText["provider"] ?? "smtp",
+                                                 remember: mailboxToggles["remember"] ?? false)
+                            .filter { page.ids.contains($0.id) }) { field in
+                    mailboxControl(field)
                 }
-                .frame(maxWidth: 560, alignment: .leading)
-                .padding(.vertical, 4)
             }
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: 560)
+            Spacer()
             if !mailboxRefusal.isEmpty {
                 Notice(kind: .warning, text: mailboxRefusal)
             }
             if !mailboxResult.isEmpty {
                 Notice(kind: .success, text: mailboxResult)
             }
-            if let blocker = mailboxBlocker {
+            if isLast, let blocker = mailboxBlocker {
                 Text(blocker).font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
-                Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
-                    .buttonStyle(.borderless)
+                if mailboxPageIndex == 0 {
+                    Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
+                        .buttonStyle(.borderless)
+                } else {
+                    Button("Back") { mailboxPage -= 1 }
+                        .buttonStyle(.borderless)
+                }
                 Spacer()
                 Button("Skip this step") { advance() }
-                Button("Save and continue") { saveMailbox() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(tool.busy || mailboxBlocker != nil)
+                if isLast {
+                    Button("Save and continue") { saveMailbox() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(tool.busy || mailboxBlocker != nil)
+                } else {
+                    Button("Next") { mailboxPage += 1 }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(tool.busy)
+                }
             }
         }
         .padding(24)
@@ -391,7 +424,10 @@ struct WalkthroughView: View {
     private func mailboxControl(_ field: Field) -> some View {
         FieldControl(field: field,
                      textValue: Binding(get: { mailboxText[field.id] ?? field.def },
-                                        set: { mailboxText[field.id] = $0 }),
+                                        set: { value in
+                                            mailboxText[field.id] = value
+                                            if field.id == "provider" { mailboxPage = 0 }
+                                        }),
                      toggleValue: Binding(get: { mailboxToggles[field.id] ?? field.defOn },
                                           set: { mailboxToggles[field.id] = $0 }),
                      labelAbove: true)
