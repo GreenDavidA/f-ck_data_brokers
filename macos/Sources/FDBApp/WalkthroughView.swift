@@ -66,6 +66,8 @@ struct WalkthroughView: View {
     @State private var mailboxRefusal = ""
     @State private var mailboxResult = ""
     @State private var mailboxPage = 0
+    @State private var suggestedSMTPServer = ""
+    @State private var suggestedIMAPServer = ""
     // Letters and send, inline too: one shared form state, re-seeded
     // per screen so switching steps never leaks values across.
     @State private var inlineText: [String: String] = [:]
@@ -461,10 +463,10 @@ struct WalkthroughView: View {
         case "clear":
             return [("Mailbox", ["provider"])]
         default:
-            return [("Sending (SMTP)", ["provider", "smtp_server", "smtp_security", "smtp_user",
-                                        "save_smtp", "smtp_password"]),
-                    ("Reading (IMAP)", ["imap_server", "imap_security", "imap_user",
-                                        "save_imap", "imap_password", "ca"])]
+            return [("Sending (SMTP)", ["provider", "smtp_address", "smtp_other_email", "smtp_user",
+                                        "smtp_server", "smtp_security", "save_smtp", "smtp_password"]),
+                    ("Reading (IMAP)", ["imap_address", "imap_other_email", "imap_user",
+                                        "imap_server", "imap_security", "save_imap", "imap_password", "ca"])]
         }
     }
 
@@ -542,8 +544,18 @@ struct WalkthroughView: View {
     private var mailboxPageBlocker: String? {
         guard ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp") else { return nil }
         switch mailboxPageIndex {
-        case 0: return (mailboxText["smtp_server"] ?? "").isEmpty ? "Give the SMTP server." : nil
-        case 1: return (mailboxText["imap_server"] ?? "").isEmpty ? "Give the IMAP server." : nil
+        case 0:
+            if MailServers.isOther(mailboxText["smtp_address"] ?? "")
+                && !Plausible.email(mailboxText["smtp_other_email"] ?? "") {
+                return "Give the email address for the Other sending address."
+            }
+            return (mailboxText["smtp_server"] ?? "").isEmpty ? "Give the SMTP server." : nil
+        case 1:
+            if MailServers.isOther(mailboxText["imap_address"] ?? "")
+                && !Plausible.email(mailboxText["imap_other_email"] ?? "") {
+                return "Give the email address for the Other reading address."
+            }
+            return (mailboxText["imap_server"] ?? "").isEmpty ? "Give the IMAP server." : nil
         default: return nil
         }
     }
@@ -556,36 +568,88 @@ struct WalkthroughView: View {
             for field in YouScreens.mailbox.fields where field.kind == .toggle {
                 mailboxToggles[field.id] = field.defOn
             }
+            if let first = summary?.emails.first {
+                mailboxText["smtp_address"] = first
+                mailboxText["imap_address"] = first
+            }
             applyMailSuggestion(provider: mailboxText["provider"] ?? "smtp")
         }
     }
 
-    /// Prefill the servers from the saved profile email's domain, as the
-    /// CLI's configure does. Server fields, security and user only.
+    private func resolvedMailboxAddress(side: String) -> String {
+        if MailServers.isOther(mailboxText[side + "_address"] ?? "") {
+            return (mailboxText[side + "_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return mailboxText[side + "_address"] ?? ""
+    }
+
+    /// Fill one side from its address, as the CLI's configure does. User
+    /// always follows the address; server/security follow only when
+    /// forced (seed, provider change) or the current server is still the
+    /// last suggestion — a hand-edited server stays as-is.
+    private func applyMailboxSideSuggestion(side: String, provider: String, force: Bool) {
+        guard ["smtp", "bridge"].contains(provider) else { return }
+        let email = resolvedMailboxAddress(side: side)
+        guard !email.isEmpty, let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
+        let serverKey = side + "_server", securityKey = side + "_security", userKey = side + "_user"
+        let lastSuggested = side == "smtp" ? suggestedSMTPServer : suggestedIMAPServer
+        if force || (mailboxText[serverKey] ?? "").isEmpty || mailboxText[serverKey] == lastSuggested {
+            mailboxText[serverKey] = side == "smtp" ? suggestion.smtpServer : suggestion.imapServer
+            mailboxText[securityKey] = side == "smtp" ? suggestion.smtpSecurity : suggestion.imapSecurity
+            if side == "smtp" { suggestedSMTPServer = suggestion.smtpServer }
+            else { suggestedIMAPServer = suggestion.imapServer }
+        }
+        mailboxText[userKey] = email
+    }
+
+    /// Prefill both sides from their picked addresses, as the CLI's
+    /// configure does. Server fields, security and user only.
     private func applyMailSuggestion(provider: String) {
-        guard let email = summary?.email, !email.isEmpty,
-              let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
-        mailboxText["smtp_server"] = suggestion.smtpServer
-        mailboxText["smtp_security"] = suggestion.smtpSecurity
-        mailboxText["smtp_user"] = email
-        mailboxText["imap_server"] = suggestion.imapServer
-        mailboxText["imap_security"] = suggestion.imapSecurity
-        mailboxText["imap_user"] = email
+        applyMailboxSideSuggestion(side: "smtp", provider: provider, force: true)
+        applyMailboxSideSuggestion(side: "imap", provider: provider, force: true)
+    }
+
+    private func handleMailboxAddressSelection(side: String, value: String) {
+        mailboxText[side + "_address"] = value
+        if MailServers.isOther(value) {
+            mailboxText[side + "_server"] = ""
+            mailboxText[side + "_security"] = ""
+            mailboxText[side + "_user"] = ""
+            mailboxText[side + "_other_email"] = ""
+            if side == "smtp" { suggestedSMTPServer = "" } else { suggestedIMAPServer = "" }
+            return
+        }
+        applyMailboxSideSuggestion(side: side, provider: mailboxText["provider"] ?? "smtp", force: false)
+    }
+
+    private func handleMailboxOtherEmailBlur(side: String) {
+        guard MailServers.isOther(mailboxText[side + "_address"] ?? "") else { return }
+        applyMailboxSideSuggestion(side: side, provider: mailboxText["provider"] ?? "smtp", force: false)
     }
 
     private func mailboxControl(_ field: Field) -> some View {
-        FieldControl(field: field,
-                     textValue: Binding(get: { mailboxText[field.id] ?? field.def },
-                                        set: { value in
-                                            mailboxText[field.id] = value
-                                            if field.id == "provider" {
-                                                mailboxPage = 0
-                                                applyMailSuggestion(provider: value)
-                                            }
-                                        }),
+        var textBinding = Binding(get: { mailboxText[field.id] ?? field.def },
+                                  set: { value in
+                                      mailboxText[field.id] = value
+                                      if field.id == "provider" {
+                                          mailboxPage = 0
+                                          applyMailSuggestion(provider: value)
+                                      }
+                                  })
+        if field.id == "smtp_address" || field.id == "imap_address" {
+            let side = field.id.hasPrefix("smtp") ? "smtp" : "imap"
+            textBinding = Binding(get: { mailboxText[field.id] ?? field.def },
+                                  set: { handleMailboxAddressSelection(side: side, value: $0) })
+        }
+        return FieldControl(field: field,
+                     textValue: textBinding,
                      toggleValue: Binding(get: { mailboxToggles[field.id] ?? field.defOn },
                                           set: { mailboxToggles[field.id] = $0 }),
-                     labelAbove: true)
+                     labelAbove: true,
+                     addressOptions: ["smtp_address", "imap_address"].contains(field.id)
+                        ? MailServers.addressOptions(emails: summary?.emails ?? []) : nil,
+                     onBlur: field.id == "smtp_other_email" ? { handleMailboxOtherEmailBlur(side: "smtp") }
+                        : field.id == "imap_other_email" ? { handleMailboxOtherEmailBlur(side: "imap") } : nil)
     }
 
     private func saveMailbox() {

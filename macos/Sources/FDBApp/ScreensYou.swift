@@ -54,16 +54,24 @@ enum YouScreens {
             + "for the SMTP password first.",
         fields: [
             Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]), def: "smtp"),
+            Field(id: "smtp_address", label: "Sending email address", kind: .text,
+                  help: "The address letters leave from. Pick one of your addresses, or Other to type one not in your details."),
+            Field(id: "smtp_other_email", label: "Email address", kind: .text, placeholder: "e.g. avery@example.com",
+                  help: "When you leave the field, the server is suggested from its domain.", required: true),
+            Field(id: "smtp_user", label: "SMTP username", kind: .text, help: "Filled from the address above; edit if your provider uses a different username."),
             Field(id: "smtp_server", label: "SMTP server (host:port)", kind: .text, placeholder: "smtp.mail.me.com:587",
                   help: "The sending server, with a port — e.g. smtp.mail.me.com:587.", required: true),
             Field(id: "smtp_security", label: "SMTP security", kind: .choice(["", "starttls", "ssl"]), def: "starttls"),
-            Field(id: "smtp_user", label: "SMTP username", kind: .text, help: "Blank is your email address."),
             Field(id: "save_smtp", label: "Save SMTP password in the system password manager", kind: .toggle),
             Field(id: "smtp_password", label: "SMTP app password", kind: .secret),
+            Field(id: "imap_address", label: "Reading email address", kind: .text,
+                  help: "The address replies are read from. Pick one of your addresses, or Other to type one not in your details."),
+            Field(id: "imap_other_email", label: "Email address", kind: .text, placeholder: "e.g. avery@example.com",
+                  help: "When you leave the field, the server is suggested from its domain.", required: true),
+            Field(id: "imap_user", label: "IMAP username", kind: .text, help: "Filled from the address above; edit if your provider uses a different username."),
             Field(id: "imap_server", label: "IMAP server (host:port)", kind: .text, placeholder: "imap.mail.me.com:993",
                   help: "The reading server, with a port — e.g. imap.mail.me.com:993.", required: true),
             Field(id: "imap_security", label: "IMAP security", kind: .choice(["", "starttls", "ssl"]), def: "ssl"),
-            Field(id: "imap_user", label: "IMAP username", kind: .text),
             Field(id: "save_imap", label: "Save IMAP password in the system password manager", kind: .toggle),
             Field(id: "imap_password", label: "IMAP password", kind: .secret, help: "Blank uses the SMTP password."),
             Field(id: "ca", label: "Trusted TLS certificate file (PEM)", kind: .text, help: "Blank is system trust."),
@@ -102,6 +110,12 @@ enum YouScreens {
             // fall back to a guessed default, and only failed for providers
             // the tool does not know. Saying so up front is clearer.
             if ["smtp", "bridge"].contains(v.v("provider")) {
+                if MailServers.isOther(v.v("smtp_address")) && !Plausible.email(v.v("smtp_other_email")) {
+                    return "Give the email address for the Other sending address."
+                }
+                if MailServers.isOther(v.v("imap_address")) && !Plausible.email(v.v("imap_other_email")) {
+                    return "Give the email address for the Other reading address."
+                }
                 if v.v("smtp_server").isEmpty { return "Give the SMTP server." }
                 if v.v("imap_server").isEmpty { return "Give the IMAP server." }
             }
@@ -123,7 +137,8 @@ enum YouScreens {
     /// and for a password only when that page's own checkbox is ticked.
     /// Both the Mailbox screen and the walkthrough's inline step render
     /// through this, so the two never drift.
-    static func visibleFields(_ fields: [Field], provider: String, toggles: [String: Bool]) -> [Field] {
+    static func visibleFields(_ fields: [Field], provider: String, toggles: [String: Bool],
+                              text: [String: String] = [:]) -> [Field] {
         fields.filter { field in
             switch field.id {
             case "provider": return true
@@ -131,6 +146,11 @@ enum YouScreens {
             case "save_smtp", "save_imap": return ["smtp", "bridge"].contains(provider)
             case "smtp_password": return ["smtp", "bridge"].contains(provider) && (toggles["save_smtp"] ?? false)
             case "imap_password": return ["smtp", "bridge"].contains(provider) && (toggles["save_imap"] ?? false)
+            case "smtp_address", "imap_address": return ["smtp", "bridge"].contains(provider)
+            case "smtp_other_email": return ["smtp", "bridge"].contains(provider)
+                && MailServers.isOther(text["smtp_address"] ?? "")
+            case "imap_other_email": return ["smtp", "bridge"].contains(provider)
+                && MailServers.isOther(text["imap_address"] ?? "")
             case "smtp_server", "smtp_security", "smtp_user",
                  "imap_server", "imap_security", "imap_user", "ca":
                 return ["smtp", "bridge"].contains(provider)

@@ -294,6 +294,15 @@ struct FieldControl: View {
     /// When set, a text field becomes a picker over these values (plus a
     /// blank choice): the region field, for US and Canada only.
     var subdivisionOptions: [String]? = nil
+    /// When set, a text field becomes an address picker over these values
+    /// (the entered addresses, then Other): the mailbox sending/reading
+    /// address fields. The sentinel value renders as "Other".
+    var addressOptions: [String]? = nil
+    /// Called when a text field loses focus — the mailbox "Other" address
+    /// fields evaluate their server suggestion then.
+    var onBlur: (() -> Void)? = nil
+
+    @FocusState private var focused: Bool
 
     private var displayLabel: String {
         if let labelOverride { return labelOverride }
@@ -317,7 +326,19 @@ struct FieldControl: View {
     private var control: some View {
         switch field.kind {
         case .text:
-            if let subdivisionOptions {
+            if let addressOptions {
+                Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
+                    ForEach(addressOptions, id: \.self) { option in
+                        Text(MailServers.isOther(option) ? "Other" : option).tag(option)
+                    }
+                }
+                .accessibilityLabel(displayLabel)
+                .onAppear {
+                    if textValue.isEmpty {
+                        textValue = addressOptions.first ?? MailServers.otherSentinel
+                    }
+                }
+            } else if let subdivisionOptions {
                 // No blank choice in a closed-set dropdown: the first entry
                 // is the default, and picking another country resets it.
                 Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
@@ -345,6 +366,8 @@ struct FieldControl: View {
             } else {
                 TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
                     .accessibilityLabel(displayLabel)
+                    .focused($focused)
+                    .onChange(of: focused) { if !focused { onBlur?() } }
             }
         case .secret:
             SecureField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
@@ -392,6 +415,10 @@ struct ScreenView: View {
     /// The one-time warning is a confirmation dialog, not a field: the
     /// hidden warning toggle is set only from its "Write anyway" button.
     @State private var showWarningConfirm = false
+    /// The last server each side was auto-suggested, so a later address
+    /// change can tell a suggested server from one the user edited.
+    @State private var suggestedSMTPServer = ""
+    @State private var suggestedIMAPServer = ""
 
     var body: some View {
         Form {
@@ -427,7 +454,7 @@ struct ScreenView: View {
                     // YouScreens.visibleFields, shared with the walkthrough.
                     ForEach(YouScreens.visibleFields(screen.fields,
                                                      provider: text["provider"] ?? "smtp",
-                                                     toggles: toggles)) { field in control(field) }
+                                                     toggles: toggles, text: text)) { field in control(field) }
                 } else {
                     ForEach(screen.fields) { field in control(field) }
                 }
@@ -478,25 +505,78 @@ struct ScreenView: View {
         if text.isEmpty {
             for field in screen.fields where field.kind != .toggle { text[field.id] = field.def }
             for field in screen.fields where field.kind == .toggle { toggles[field.id] = field.defOn }
+            if screen.id == "setup-mail", case .loaded(let summary) = records.load, let first = summary.emails.first {
+                text["smtp_address"] = first
+                text["imap_address"] = first
+            }
             applyMailSuggestion()
         }
     }
 
-    /// Prefill the servers from the profile email's domain, as the CLI's
-    /// configure does: known providers get their hosts, Bridge its local
-    /// ones, unknown domains nothing. Server fields, security and user
-    /// only — never passwords or the CA file.
+    /// The email a side currently resolves to: the picked address, or the
+    /// typed one when Other is picked. Empty means no suggestion yet.
+    private func resolvedAddress(side: String) -> String {
+        if MailServers.isOther(text[side + "_address"] ?? "") {
+            return (text[side + "_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return text[side + "_address"] ?? ""
+    }
+
+    /// Fill one side from its address, as the CLI's configure does: known
+    /// domains get their hosts, Bridge its local ones, unknown domains
+    /// nothing. User always follows the address; server/security follow
+    /// only when forced (seed, provider change) or the current server is
+    /// still the last suggestion — a hand-edited server stays as-is.
+    private func applySideSuggestion(side: String, force: Bool) {
+        let provider = text["provider"] ?? "smtp"
+        guard ["smtp", "bridge"].contains(provider) else { return }
+        let email = resolvedAddress(side: side)
+        guard !email.isEmpty, let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
+        let serverKey = side + "_server", securityKey = side + "_security", userKey = side + "_user"
+        let lastSuggested = side == "smtp" ? suggestedSMTPServer : suggestedIMAPServer
+        if force || (text[serverKey] ?? "").isEmpty || text[serverKey] == lastSuggested {
+            text[serverKey] = side == "smtp" ? suggestion.smtpServer : suggestion.imapServer
+            text[securityKey] = side == "smtp" ? suggestion.smtpSecurity : suggestion.imapSecurity
+            if side == "smtp" { suggestedSMTPServer = suggestion.smtpServer }
+            else { suggestedIMAPServer = suggestion.imapServer }
+        }
+        text[userKey] = email
+    }
+
+    /// Prefill both sides from their picked addresses, as the CLI's
+    /// configure does. Server fields, security and user only — never
+    /// passwords or the CA file.
     private func applyMailSuggestion() {
         guard screen.id == "setup-mail" else { return }
-        guard case .loaded(let summary) = records.load, !summary.email.isEmpty,
-              let suggestion = MailServers.suggestion(for: summary.email,
-                                                      provider: text["provider"] ?? "smtp") else { return }
-        text["smtp_server"] = suggestion.smtpServer
-        text["smtp_security"] = suggestion.smtpSecurity
-        text["smtp_user"] = summary.email
-        text["imap_server"] = suggestion.imapServer
-        text["imap_security"] = suggestion.imapSecurity
-        text["imap_user"] = summary.email
+        applySideSuggestion(side: "smtp", force: true)
+        applySideSuggestion(side: "imap", force: true)
+    }
+
+    /// Picking an address fills its username and server suggestion; Other
+    /// blanks that side's values until an address is typed and left.
+    private func handleAddressSelection(side: String, value: String) {
+        text[side + "_address"] = value
+        if MailServers.isOther(value) {
+            text[side + "_server"] = ""
+            text[side + "_security"] = ""
+            text[side + "_user"] = ""
+            text[side + "_other_email"] = ""
+            if side == "smtp" { suggestedSMTPServer = "" } else { suggestedIMAPServer = "" }
+            return
+        }
+        applySideSuggestion(side: side, force: false)
+    }
+
+    /// The "Other" address, on focus loss: evaluate its domain and fill
+    /// the side's server suggestion, as picking a known address would.
+    private func handleOtherEmailBlur(side: String) {
+        guard MailServers.isOther(text[side + "_address"] ?? "") else { return }
+        applySideSuggestion(side: side, force: false)
+    }
+
+    private var profileEmails: [String] {
+        if case .loaded(let summary) = records.load { return summary.emails }
+        return []
     }
 
     private func binding(_ field: Field) -> Binding<String> {
@@ -521,15 +601,25 @@ struct ScreenView: View {
     private var runBlocker: String? { screen.check(runValues) }
 
     private func control(_ field: Field) -> some View {
-        FieldControl(field: field,
-                     textValue: binding(field),
+        var addressBinding = binding(field)
+        if field.id == "smtp_address" || field.id == "imap_address" {
+            let side = field.id.hasPrefix("smtp") ? "smtp" : "imap"
+            addressBinding = Binding(get: { text[field.id] ?? field.def },
+                                     set: { handleAddressSelection(side: side, value: $0) })
+        }
+        return FieldControl(field: field,
+                     textValue: addressBinding,
                      toggleValue: Binding(get: { toggles[field.id] ?? field.defOn },
                                           set: { toggles[field.id] = $0 }),
                      clearable: screen.id == "setup-profile"
                         && ["email2", "alias_domain", "city", "region"].contains(field.id),
                      helpOverride: field.id == "region" ? RegionPrompt.help(for: text["country"] ?? "") : nil,
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil,
-                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: text["country"] ?? "") : nil)
+                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: text["country"] ?? "") : nil,
+                     addressOptions: ["smtp_address", "imap_address"].contains(field.id)
+                        ? MailServers.addressOptions(emails: profileEmails) : nil,
+                     onBlur: field.id == "smtp_other_email" ? { handleOtherEmailBlur(side: "smtp") }
+                        : field.id == "imap_other_email" ? { handleOtherEmailBlur(side: "imap") } : nil)
     }
 
     private func run() {

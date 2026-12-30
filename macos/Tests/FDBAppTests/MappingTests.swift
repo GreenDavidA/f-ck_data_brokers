@@ -122,6 +122,30 @@ final class MappingTests: XCTestCase {
         XCTAssertTrue(ids("gmail").contains("oauth_id") && !ids("gmail").contains("tenant"),
                       "tenant is Microsoft-only")
         XCTAssertEqual(ids("clear"), ["provider"], "clear asks for nothing else")
+
+        // The address dropdown leads each side, username after it; the
+        // "Other" email box appears only when Other is picked on that side.
+        func index(_ id: String) -> Int { screen.fields.firstIndex { $0.id == id }! }
+        XCTAssertLessThan(index("smtp_address"), index("smtp_user"))
+        XCTAssertLessThan(index("smtp_user"), index("smtp_server"))
+        XCTAssertLessThan(index("imap_address"), index("imap_user"))
+        XCTAssertLessThan(index("imap_user"), index("imap_server"))
+        func idsWithText(_ text: [String: String]) -> [String] {
+            YouScreens.visibleFields(screen.fields, provider: "smtp", toggles: [:], text: text).map(\.id)
+        }
+        XCTAssertFalse(idsWithText(["smtp_address": "avery@example.com"]).contains("smtp_other_email"))
+        XCTAssertTrue(idsWithText(["smtp_address": MailServers.otherSentinel]).contains("smtp_other_email"))
+        XCTAssertFalse(idsWithText(["smtp_address": MailServers.otherSentinel]).contains("imap_other_email"))
+        XCTAssertTrue(idsWithText(["imap_address": MailServers.otherSentinel]).contains("imap_other_email"))
+        XCTAssertEqual(screen.check(values(["provider": "smtp", "smtp_address": MailServers.otherSentinel,
+                                        "smtp_server": "smtp.mail.me.com:587", "imap_server": "imap.mail.me.com:993"])),
+                       "Give the email address for the Other sending address.")
+        XCTAssertNil(screen.check(values(["provider": "smtp", "smtp_address": MailServers.otherSentinel,
+                                      "smtp_other_email": "avery@example.com",
+                                      "smtp_server": "smtp.mail.me.com:587", "imap_server": "imap.mail.me.com:993"])))
+        XCTAssertEqual(MailServers.addressOptions(emails: ["a@example.com", "b@example.com"]),
+                       ["a@example.com", "b@example.com", MailServers.otherSentinel],
+                       "entered addresses first, top one first, then Other")
     }
 
     func test_telecom_pipes_the_number_only_when_the_tool_would_ask() {

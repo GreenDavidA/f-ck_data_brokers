@@ -10,6 +10,17 @@
 import Foundation
 
 enum MailServers {
+    /// The address-picker value for "an address not in your details":
+    /// never a real address (those contain "@"), so it cannot collide.
+    static let otherSentinel = "__other__"
+
+    /// The picker options for a side: every entered address, then Other.
+    static func addressOptions(emails: [String]) -> [String] {
+        emails + [otherSentinel]
+    }
+
+    static func isOther(_ value: String) -> Bool { value == otherSentinel }
+
     struct Suggestion {
         let smtpServer: String
         let smtpSecurity: String

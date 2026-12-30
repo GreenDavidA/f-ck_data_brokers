@@ -127,4 +127,21 @@ final class RecordsTests: XCTestCase {
         XCTAssertEqual(summary.drafts, 2, "setup + add + letters wrote two drafts")
         XCTAssertFalse(summary.warningNeeded, "the letters run answered the warning")
     }
+
+    func test_summarize_collects_profile_emails_first_then_others() throws {
+        let summary = StateSummary.summarize(try decode("""
+        {"profile": {"name": "Avery", "email": "avery@example.com",
+                     "email2": "avery2@example.com, avery@example.com,  avery3@example.com",
+                     "place": "oregon"}, "requests": {}, "brokers": {}}
+        """))
+        XCTAssertEqual(summary.email, "avery@example.com")
+        XCTAssertEqual(summary.emails, ["avery@example.com", "avery2@example.com", "avery3@example.com"])
+    }
+
+    func test_summarize_without_others_has_only_the_first() throws {
+        let summary = StateSummary.summarize(try decode("""
+        {"profile": {"name": "Avery", "email": "avery@example.com", "place": "oregon"}}
+        """))
+        XCTAssertEqual(summary.emails, ["avery@example.com"])
+    }
 }

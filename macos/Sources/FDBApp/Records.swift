@@ -12,6 +12,7 @@ struct FDBState: Decodable {
     struct Profile: Decodable {
         let name: String?
         let email: String?
+        let email2: String?
         let place: String?
     }
 
@@ -52,6 +53,9 @@ struct FDBState: Decodable {
 struct Summary {
     var name = ""
     var email = ""
+    /// Every address in the profile, first (top) address first, then the
+    /// comma-separated others — person.own_emails, read-only.
+    var emails: [String] = []
     var place = ""
     var total = 0
     var byPhrase: [String: Int] = [:]  // tracker.request_states words, sorted in the view
@@ -148,6 +152,10 @@ enum StateSummary {
             summary.name = profile.name ?? ""
             summary.email = profile.email ?? ""
             summary.place = profile.place ?? ""
+            var seen = Set<String>()
+            for address in [profile.email ?? ""] + (profile.email2 ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } {
+                if !address.isEmpty, seen.insert(address).inserted { summary.emails.append(address) }
+            }
         }
         summary.placeValid = Places.isValid(summary.place)
         summary.brokers = state.brokers?.count ?? 0
