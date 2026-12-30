@@ -1,5 +1,6 @@
 // The first-run walkthrough as a wizard: a welcome screen, then four steps in a two-pane layout
-// (step list on the left, the current step on the right), each step opening its screen as a sheet.
+// (step list on the left, the current step on the right). Every step renders its form inline in
+// the pane — there are no sheets or modals in the walkthrough.
 // Progress counts steps actually Done or Skipped, never position. Done is state.json / mail.json
 // truth, re-checked on every render; a skip never hides a step that is done. Nothing here mentions
 // the terminal — this window is the whole experience.
@@ -42,7 +43,6 @@ struct WalkthroughView: View {
 
     @State private var started = false
     @State private var selectedStep: WalkthroughStep? = .details
-    @State private var openingScreen = false
     // The details step is a form in the wizard pane, not a sheet: its fields live here.
     @State private var profileText: [String: String] = [:]
     @State private var profileToggles: [String: Bool] = [:]
@@ -66,6 +66,13 @@ struct WalkthroughView: View {
     @State private var mailboxRefusal = ""
     @State private var mailboxResult = ""
     @State private var mailboxPage = 0
+    // Letters and send, inline too: one shared form state, re-seeded
+    // per screen so switching steps never leaks values across.
+    @State private var inlineText: [String: String] = [:]
+    @State private var inlineToggles: [String: Bool] = [:]
+    @State private var inlineRefusal = ""
+    @State private var inlineResult = ""
+    @State private var inlineSeededID = ""
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -206,32 +213,14 @@ struct WalkthroughView: View {
                 // (servers, or an OAuth client ID, a tenant only for
                 // Microsoft) render here, with Save instead of a Run.
                 mailboxForm
+            } else if let screen = Catalog.screens.first(where: { $0.id == step.destination }) {
+                // Letters and send, inline too, not sheets: the same
+                // FieldControls, with the primary button running the
+                // screen's own build/check instead of opening a modal.
+                inlineForm(step: step, screen: screen)
             } else {
-                VStack(alignment: .leading, spacing: 16) {
-                    WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
-                                      icon: ScreenIcon.forID(step.destination), title: step.title, blurb: step.blurb)
-                    Text(step.detail).font(.callout)
-                    Spacer()
-                    HStack(spacing: 12) {
-                        if stepIndex > 0 {
-                            Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
-                                .buttonStyle(.borderless)
-                        }
-                        Spacer()
-                        Button(status(of: step, isCurrent: true) == "Done" ? "Next" : "Skip this step") { advance() }
-                        Button(step.actionTitle) { openingScreen = true }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                    }
-                }
-                .padding(24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        }
-        .sheet(isPresented: $openingScreen) {
-            if let screen = Catalog.screens.first(where: { $0.id == step.destination }) {
-                ScreenView(tool: tool, records: records, screen: screen)
-                    .frame(minWidth: 560, minHeight: 480)
+                ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
+                                       description: Text("Pick something from the list."))
             }
         }
         .onAppear { autoDownloadListIfNeeded() }
@@ -318,6 +307,124 @@ struct WalkthroughView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { seedProfile() }
+    }
+
+    // MARK: Letters and send, inline
+
+    private func inlineForm(step: WalkthroughStep, screen: Screen) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
+                              icon: ScreenIcon.forID(screen.id), title: step.title, blurb: step.blurb)
+            Text(step.detail).font(.callout).foregroundStyle(.secondary)
+            if screen.id == "send" && records.facts.warningNeeded {
+                // Same banner as the sidebar Send screen (D2): no extra field,
+                // the warning is answered once on Write letters.
+                Notice(kind: .warning, text: "Some of these companies may not have you yet. This letter gives them your name and email. "
+                    + "New first letters will be held until you answer this once on the Write letters screen; follow-ups still go.")
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(inlineVisibleFields(screen)) { field in
+                    inlineControl(field)
+                }
+            }
+            .frame(maxWidth: 560)
+            Spacer()
+            if !inlineRefusal.isEmpty {
+                Notice(kind: .warning, text: inlineRefusal)
+            }
+            if !inlineResult.isEmpty {
+                Notice(kind: .success, text: inlineResult)
+            }
+            if let blocker = inlineBlocker(screen) {
+                Text(blocker).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
+                    .buttonStyle(.borderless)
+                Spacer()
+                Button("Skip this step") { advance() }
+                Button(step.actionTitle) { runInline(step: step, screen: screen) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(tool.busy || inlineBlocker(screen) != nil)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { seedInline(screen) }
+    }
+
+    private func inlineValues(_ screen: Screen) -> Values {
+        var values = Values(text: [:], toggles: [:])
+        for field in screen.fields {
+            values.text[field.id] = inlineText[field.id] ?? field.def
+            values.toggles[field.id] = inlineToggles[field.id] ?? field.defOn
+        }
+        return values
+    }
+
+    private func inlineBlocker(_ screen: Screen) -> String? { screen.check(inlineValues(screen)) }
+
+    /// Only the fields the tool would ask for right now: the phone number
+    /// only with --my-number on, and the one-time warning only until it
+    /// has been answered (its build pipes it only then, too).
+    private func inlineVisibleFields(_ screen: Screen) -> [Field] {
+        screen.fields.filter { field in
+            if screen.id == "letters" && field.id == "myPhone" {
+                return inlineToggles["myNumber"] ?? false
+            }
+            if screen.id == "letters" && field.id == "warning" {
+                return records.facts.warningNeeded
+            }
+            return true
+        }
+    }
+
+    private func seedInline(_ screen: Screen) {
+        guard inlineSeededID != screen.id else { return }
+        inlineSeededID = screen.id
+        inlineText = [:]
+        inlineToggles = [:]
+        inlineRefusal = ""
+        inlineResult = ""
+        for field in screen.fields where field.kind != .toggle {
+            inlineText[field.id] = field.def
+        }
+        for field in screen.fields where field.kind == .toggle {
+            inlineToggles[field.id] = field.defOn
+        }
+    }
+
+    private func inlineControl(_ field: Field) -> some View {
+        FieldControl(field: field,
+                     textValue: Binding(get: { inlineText[field.id] ?? field.def },
+                                        set: { inlineText[field.id] = $0 }),
+                     toggleValue: Binding(get: { inlineToggles[field.id] ?? field.defOn },
+                                          set: { inlineToggles[field.id] = $0 }),
+                     labelAbove: true)
+    }
+
+    private func runInline(step: WalkthroughStep, screen: Screen) {
+        let values = inlineValues(screen)
+        inlineRefusal = screen.check(values) ?? ""
+        if !inlineRefusal.isEmpty { inlineResult = ""; return }
+        inlineResult = ""
+        let built = screen.build(values, records.facts)
+        let secrets = screen.fields.filter { $0.kind == .secret }
+            .compactMap { inlineText[$0.id] }.filter { !$0.isEmpty }
+        Task {
+            let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
+            if screen.notifies { Notify.fromRoutines(result, tool: tool) }
+            records.refresh()
+            if result.ok, let summary, step.isDone(summary: summary, mail: mail) {
+                selectedStep = stepIndex + 1 < WalkthroughStep.allCases.count
+                    ? WalkthroughStep.allCases[stepIndex + 1] : nil
+            } else if result.ok {
+                inlineResult = "It ran, but this step is not done yet — its words are in the Log."
+            } else {
+                inlineRefusal = "It stopped (exit \(result.status)) — its words are in the Log."
+            }
+        }
     }
 
     // MARK: Mailbox, inline
@@ -651,7 +758,6 @@ struct WalkthroughView: View {
         if !(summary.map { step.isDone(summary: $0, mail: mail) } ?? false) {
             WalkthroughSkip.mark(step)
         }
-        openingScreen = false
         if stepIndex + 1 < WalkthroughStep.allCases.count {
             selectedStep = WalkthroughStep.allCases[stepIndex + 1]
         } else {

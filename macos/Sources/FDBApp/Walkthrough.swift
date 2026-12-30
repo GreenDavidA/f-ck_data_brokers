@@ -24,8 +24,8 @@ enum WalkthroughStep: CaseIterable, Identifiable {
         switch self {
         case .details: return "Your details"
         case .mailbox: return "Mailbox (optional)"
-        case .letters: return "First letters"
-        case .send: return "Send what is waiting"
+        case .letters: return "Write first set of letters"
+        case .send: return "Send first set of letters"
         }
     }
 
@@ -53,8 +53,8 @@ enum WalkthroughStep: CaseIterable, Identifiable {
         switch self {
         case .details: return "Enter your details"
         case .mailbox: return "Set up the mailbox"
-        case .letters: return "Write letters"
-        case .send: return "Send what is waiting"
+        case .letters: return "Write first set of letters"
+        case .send: return "Send first set of letters"
         }
     }
 
