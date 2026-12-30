@@ -390,6 +390,16 @@ struct ScreenView: View {
                     ForEach(screen.fields.filter { ["reply_only", "alias_domain", "country", "city", "region", "place"].contains($0.id) }) { field in
                         control(field)
                     }
+                } else if screen.id == "setup-mail" {
+                    // The password boxes appear only when they will be asked
+                    // for: saving passwords, on a server provider (smtp or
+                    // bridge). OAuth providers sign in in a browser, and
+                    // with saving off the tool never asks for a password.
+                    ForEach(screen.fields.filter { field in
+                        guard field.id == "smtp_password" || field.id == "imap_password" else { return true }
+                        return (toggles["remember"] ?? false)
+                            && ["smtp", "bridge"].contains(text["provider"] ?? "smtp")
+                    }) { field in control(field) }
                 } else {
                     ForEach(screen.fields) { field in control(field) }
                 }

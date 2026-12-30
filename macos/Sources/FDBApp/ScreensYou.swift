@@ -49,7 +49,7 @@ enum YouScreens {
         id: "setup-mail", title: "Mailbox",
         blurb: "Configure the mailbox letters leave from and replies are read from. For iCloud: create an app-specific "
             + "password at appleid.apple.com (Sign-In and Security), then enter smtp.mail.me.com:587 and imap.mail.me.com:993 "
-            + "with that password. With Remember, it is saved in your Keychain — which is what scheduled runs use.",
+            + "with that password. Ticking “Save passwords in the system password manager” saves them there — which is what scheduled runs use.",
         fields: [
             Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]), def: "smtp"),
             Field(id: "smtp_server", label: "SMTP server (host:port)", kind: .text, placeholder: "smtp.mail.me.com:587",
@@ -63,7 +63,7 @@ enum YouScreens {
             Field(id: "oauth_id", label: "OAuth application client ID", kind: .text,
                   help: "For graph/gmail: from your own app registration. Sign-in then finishes in a browser window."),
             Field(id: "tenant", label: "Microsoft tenant ID or domain", kind: .text, help: "For graph only.", def: "common"),
-            Field(id: "remember", label: "Remember (save passwords in the Keychain)", kind: .toggle),
+            Field(id: "remember", label: "Save passwords in the system password manager", kind: .toggle),
             Field(id: "smtp_password", label: "SMTP app password", kind: .secret),
             Field(id: "imap_password", label: "IMAP password", kind: .secret, help: "Blank uses the SMTP password."),
         ],
@@ -88,8 +88,10 @@ enum YouScreens {
             if (v.v("provider") == "graph" || v.v("provider") == "gmail") && v.v("oauth_id").isEmpty {
                 return "The OAuth providers need your application's client ID."
             }
-            if v.v("provider") == "smtp" && v.on("remember") && v.v("smtp_password").isEmpty {
-                return "With Remember, the tool needs the SMTP password."
+            // smtp and bridge both ask for passwords under --remember; the
+            // OAuth providers sign in in a browser instead.
+            if ["smtp", "bridge"].contains(v.v("provider")) && v.on("remember") && v.v("smtp_password").isEmpty {
+                return "Saving passwords needs the SMTP password."
             }
             return nil
         },

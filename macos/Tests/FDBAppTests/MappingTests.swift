@@ -83,6 +83,14 @@ final class MappingTests: XCTestCase {
 
         let gmail = screen.build(values(["provider": "gmail", "oauth_id": "client-1"]), Facts())
         XCTAssertEqual(answers(gmail), ["client-1"], "gmail has no tenant question")
+
+        // Saving passwords needs the SMTP password for bridge too, not
+        // just smtp: the CLI asks for both under --remember either way.
+        XCTAssertNotNil(screen.check(values(["provider": "bridge"], ["remember": true])))
+        XCTAssertNil(screen.check(values(["provider": "bridge", "smtp_password": "pw1"], ["remember": true])))
+        XCTAssertNil(screen.check(values(["provider": "bridge"])), "without saving, no password is asked")
+        XCTAssertEqual(screen.fields.first { $0.id == "remember" }?.label,
+                       "Save passwords in the system password manager")
     }
 
     func test_telecom_pipes_the_number_only_when_the_tool_would_ask() {

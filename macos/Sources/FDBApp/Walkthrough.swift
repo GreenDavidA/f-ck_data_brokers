@@ -42,7 +42,7 @@ enum WalkthroughStep: CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .details: return "Enter your name, email address, town and region, and pick the location your request covers. Saved on this Mac only."
-        case .mailbox: return "Enter the SMTP and IMAP servers for your provider and an app password. With Remember, the password is stored in the Keychain."
+        case .mailbox: return "Enter the SMTP and IMAP servers for your provider and an app password. Saving passwords in the system password manager lets scheduled runs sign in."
         case .letters: return "Up to 20 drafts are written first. Review them before sending anything."
         case .send: return "Sends up to 20 letters from your mailbox, only to brokers on your list."
         }
