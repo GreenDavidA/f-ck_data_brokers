@@ -10,7 +10,7 @@ import urllib.parse
 from pathlib import Path
 from unittest import mock
 
-from fuck_data_brokers import commands, errors, laws, mcp_server, menu, outbound, pages, person, prompts, roster, storage, templates, tracker
+from fuck_data_brokers import clock, commands, errors, laws, mcp_server, menu, outbound, pages, person, prompts, records, replies, roster, storage, templates, tracker
 
 from .support import FdbCase, REGISTRY
 
@@ -382,6 +382,18 @@ class BrokerAddressTests(FdbCase):
         self.assertEqual((tried, stopped), (to, ''))
         self.assertEqual([r['state'] for r in made], ['draft', 'draft', 'sent', 'sent', 'sent'], 'a full mailbox is not a dead address either')
         self.assertTrue(outbound.sending_limit((550, b'5.2.2 Submission quota exceeded')), 'some providers use this code for your own quota')
+
+    def test_the_time_an_answer_went_out_is_kept(self):
+        # A refusal that came before it, or within minutes, answers nothing (issue 199). A reminder is no answer.
+        request = self.sent_request('california')
+        os.environ['FDB_SMTP_HOST'] = 'smtp.example.com'
+        records.queue(self.state, self.state['profile'], self.state['brokers'][request['broker']], request['ref'], 'reminder', 'A reminder', 'Please answer.')
+        self.assertEqual(len(self.send_refusing({})[1]), 1)
+        self.assertNotIn('answered_at', request)
+        self.assertTrue(replies.read_reply(self.state, request['ref'], 'We cannot process your request.')['answer'])
+        self.assertNotIn('answered_at', request)
+        self.send_refusing({})
+        self.assertAlmostEqual(request['answered_at'], clock.now(), delta=60)
 
     def test_a_sender_your_mail_server_does_not_accept_marks_no_broker_address_dead(self):
         """Postfix gives its answer about the sender at the recipient (smtpd_delay_reject), the step at which a server says an
