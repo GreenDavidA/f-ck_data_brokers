@@ -577,7 +577,39 @@ struct WalkthroughView: View {
                 mailboxText["smtp_address"] = first
                 mailboxText["imap_address"] = first
             }
-            applyMailSuggestion(provider: mailboxText["provider"] ?? "smtp")
+            if let saved = SavedMailSettings.load(fromPath: config.mailFile),
+               saved.email.caseInsensitiveCompare(summary?.email ?? "") == .orderedSame {
+                // Re-entering restores the saved mailbox, as the CLI's
+                // setup --mail does; passwords stay blank (Keychain).
+                applySavedMailbox(saved)
+            } else {
+                applyMailSuggestion(provider: mailboxText["provider"] ?? "smtp")
+            }
+        }
+    }
+
+    private func applySavedMailbox(_ saved: SavedMailSettings) {
+        mailboxText["provider"] = saved.provider
+        mailboxText["ca"] = saved.ca
+        mailboxText["oauth_id"] = saved.clientID
+        mailboxText["tenant"] = saved.tenant
+        mailboxToggles["remember"] = saved.remember
+        mailboxToggles["save_smtp"] = saved.remember
+        mailboxToggles["save_imap"] = saved.remember
+        applySavedSide(side: "smtp", server: saved.smtpServer, security: saved.smtpSecurity, user: saved.smtpUser)
+        applySavedSide(side: "imap", server: saved.imapServer, security: saved.imapSecurity, user: saved.imapUser)
+    }
+
+    private func applySavedSide(side: String, server: String, security: String, user: String) {
+        mailboxText[side + "_server"] = server
+        mailboxText[side + "_security"] = security
+        mailboxText[side + "_user"] = user
+        if side == "smtp" { suggestedSMTPServer = server } else { suggestedIMAPServer = server }
+        if (summary?.emails ?? []).contains(user) {
+            mailboxText[side + "_address"] = user
+        } else if !user.isEmpty {
+            mailboxText[side + "_address"] = MailServers.otherSentinel
+            mailboxText[side + "_other_email"] = user
         }
     }
 

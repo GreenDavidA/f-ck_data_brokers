@@ -505,9 +505,17 @@ struct ScreenView: View {
         if text.isEmpty {
             for field in screen.fields where field.kind != .toggle { text[field.id] = field.def }
             for field in screen.fields where field.kind == .toggle { toggles[field.id] = field.defOn }
-            if screen.id == "setup-mail", case .loaded(let summary) = records.load, let first = summary.emails.first {
-                text["smtp_address"] = first
-                text["imap_address"] = first
+            var savedMailboxApplied = false
+            if screen.id == "setup-mail", case .loaded(let summary) = records.load {
+                if let first = summary.emails.first {
+                    text["smtp_address"] = first
+                    text["imap_address"] = first
+                }
+                if let saved = SavedMailSettings.load(fromPath: records.config.mailFile),
+                   saved.email.caseInsensitiveCompare(summary.email) == .orderedSame {
+                    applySavedMailbox(saved, emails: summary.emails)
+                    savedMailboxApplied = true
+                }
             }
             // Re-running setup shows the saved answers as defaults, as the
             // CLI's prompts do; blank still keeps them.
@@ -521,7 +529,37 @@ struct ScreenView: View {
                 toggles["reply_only"] = summary.replyOnly
                 emailEntries = summary.emails
             }
-            applyMailSuggestion()
+            if !savedMailboxApplied { applyMailSuggestion() }
+        }
+    }
+
+    /// Restore the saved mailbox, as the CLI's setup --mail shows its
+    /// answers as defaults. Passwords stay blank: they live in the
+    /// Keychain, never in mail.json.
+    private func applySavedMailbox(_ saved: SavedMailSettings, emails: [String]) {
+        text["provider"] = saved.provider
+        text["ca"] = saved.ca
+        text["oauth_id"] = saved.clientID
+        text["tenant"] = saved.tenant
+        toggles["remember"] = saved.remember
+        toggles["save_smtp"] = saved.remember
+        toggles["save_imap"] = saved.remember
+        applySavedSide(side: "smtp", server: saved.smtpServer, security: saved.smtpSecurity,
+                       user: saved.smtpUser, emails: emails)
+        applySavedSide(side: "imap", server: saved.imapServer, security: saved.imapSecurity,
+                       user: saved.imapUser, emails: emails)
+    }
+
+    private func applySavedSide(side: String, server: String, security: String, user: String, emails: [String]) {
+        text[side + "_server"] = server
+        text[side + "_security"] = security
+        text[side + "_user"] = user
+        if side == "smtp" { suggestedSMTPServer = server } else { suggestedIMAPServer = server }
+        if emails.contains(user) {
+            text[side + "_address"] = user
+        } else if !user.isEmpty {
+            text[side + "_address"] = MailServers.otherSentinel
+            text[side + "_other_email"] = user
         }
     }
 
