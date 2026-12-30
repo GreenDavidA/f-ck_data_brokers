@@ -396,6 +396,11 @@ class BrokerAddressTests(FdbCase):
         self.assertEqual(self.send_refusing({})[0], to[3:] + to[:3], 'once the sender is accepted, every letter goes')
         self.assertFalse(outbound.not_the_address((550, b'5.1.1 The email account that you tried to reach does not exist')))
         self.assertFalse(outbound.not_the_address((550, b'5.7.1 Daily sending quota exceeded')), 'a sending limit still stops the run at once')
+        for code, words, keeps in ((553, 'Sender address rejected: not owned by user avery@example.com', True), (550, 'Sender verify failed', True), (550, '#5.7.1 Sender rejected', True),
+                                   (554, '<privacy@broker.example>: Relay access denied', True), (550, '5.1.7 Invalid address', True), (550, '5.7.1 Access denied', True), (550, '5.1.8 Access denied, bad outbound sender', True),
+                                   (550, '5.7.1 <privacy@broker.example>: Recipient address rejected: User unknown', False), (550, '5.7.13 Mailbox disabled', False),
+                                   (550, '5.7.17 Mailbox owner has changed', False), (550, '5.7.1 Invalid recipient', False), (550, '5.1.8 Domain of sender address does not exist', True), (550, 'No such user here', False), (550, '5.1.10 Recipient address has null MX', False)):
+            self.assertEqual(outbound.not_the_address((code, words.encode())), keeps, words)
 
     def test_three_refusals_in_a_row_stop_the_run_and_the_next_one_starts_with_other_letters(self):
         made, to = self.five_letters()
