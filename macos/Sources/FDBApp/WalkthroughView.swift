@@ -327,15 +327,20 @@ struct WalkthroughView: View {
                               icon: ScreenIcon.forID("setup-mail"), title: WalkthroughStep.mailbox.title,
                               blurb: WalkthroughStep.mailbox.blurb)
             Text(WalkthroughStep.mailbox.detail).font(.callout).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
-                                                 provider: mailboxText["provider"] ?? "smtp",
-                                                 remember: mailboxToggles["remember"] ?? false)) { field in
-                    mailboxControl(field)
+            // The server providers have more fields than a pane is tall:
+            // scroll the fields, keep the header and footer pinned.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
+                                                     provider: mailboxText["provider"] ?? "smtp",
+                                                     remember: mailboxToggles["remember"] ?? false)) { field in
+                        mailboxControl(field)
+                    }
                 }
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(.vertical, 4)
             }
-            .frame(maxWidth: 560)
-            Spacer()
+            .frame(maxHeight: .infinity)
             if !mailboxRefusal.isEmpty {
                 Notice(kind: .warning, text: mailboxRefusal)
             }
