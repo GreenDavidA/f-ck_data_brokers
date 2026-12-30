@@ -281,12 +281,6 @@ struct WalkthroughView: View {
             if !profileResult.isEmpty {
                 Notice(kind: .success, text: profileResult)
             }
-            if !nextEnabled {
-                // Disabled buttons say nothing on tap, so name what is
-                // missing, live, next to the footer — not as an error.
-                Text("To continue, add " + missingRequirements.joined(separator: " and ") + ".")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             HStack(spacing: 12) {
                 if profilePage == 0 {
                     Button("Exit") {
@@ -301,15 +295,11 @@ struct WalkthroughView: View {
                 Spacer()
                 if tool.busy { ProgressView().controlSize(.small) }
                 Button(profilePage + 1 < Self.profilePages.count ? "Next" : "Save and continue") {
-                    if profilePage + 1 < Self.profilePages.count {
-                        profilePage += 1
-                    } else {
-                        saveProfile()
-                    }
+                    nextProfilePage()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(tool.busy || !nextEnabled)
+                .disabled(tool.busy)
             }
         }
         .padding(24)
@@ -343,9 +333,6 @@ struct WalkthroughView: View {
             if !inlineResult.isEmpty {
                 Notice(kind: .success, text: inlineResult)
             }
-            if let blocker = inlineBlocker(screen) {
-                Text(blocker).font(.caption).foregroundStyle(.secondary)
-            }
             HStack(spacing: 12) {
                 Button("Back") { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
                     .buttonStyle(.borderless)
@@ -354,7 +341,7 @@ struct WalkthroughView: View {
                 Button(step.actionTitle) { runInline(step: step, screen: screen) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(tool.busy || inlineBlocker(screen) != nil)
+                    .disabled(tool.busy)
             }
         }
         .padding(24)
@@ -380,8 +367,6 @@ struct WalkthroughView: View {
         }
         return values
     }
-
-    private func inlineBlocker(_ screen: Screen) -> String? { screen.check(inlineValues(screen)) }
 
     /// Only the fields the tool would ask for right now: the phone number
     /// only with --my-number on, and the one-time warning only until it
@@ -744,43 +729,34 @@ struct WalkthroughView: View {
         }
     }
 
-    /// Page 1 needs the CLI's two hard requirements before Next: a name with
-    /// a letter in it and at least one email in the list. Page 2 needs a
-    /// country — the dropdown is prescriptive, not optional. Page 3 is
-    /// validated on save (place), as in the CLI. The button stays disabled
-    /// rather than popping an error on tap — the macOS form convention,
-    /// with the requirement stated in the help text.
-    private var nextEnabled: Bool {
+    /// This page's own requirement before Next, validated on tap as a
+    /// refusal notice — not as a live label. The last page is validated
+    /// on save, by the screen's own check.
+    private var profilePageProblem: String? {
         switch profilePage {
         case 0:
-            return (profileText["name"] ?? "").contains(where: { $0.isLetter }) && !emailEntries.isEmpty
-        case 1:
-            return !(profileText["country"] ?? "").isEmpty
-        default:
-            return true
-        }
-    }
-
-    /// The requirements still missing on this page, in words, for the hint
-    /// above the footer while Next is disabled.
-    private var missingRequirements: [String] {
-        switch profilePage {
-        case 0:
-            var missing: [String] = []
             if !(profileText["name"] ?? "").contains(where: { $0.isLetter }) {
-                missing.append("your full legal name")
+                return "The tool needs a name for the letters."
             }
-            if emailEntries.isEmpty {
-                missing.append("at least one email address")
-            }
-            return missing
+            if emailEntries.isEmpty { return "Give at least one email address." }
+            return nil
         case 1:
-            return (profileText["country"] ?? "").isEmpty ? ["a country or territory"] : []
+            return (profileText["country"] ?? "").isEmpty ? "Pick a country or territory." : nil
         default:
-            return []
+            return nil
         }
     }
 
+    private func nextProfilePage() {
+        guard profilePage + 1 < Self.profilePages.count else { saveProfile(); return }
+        if let problem = profilePageProblem {
+            profileRefusal = problem
+            profileResult = ""
+            return
+        }
+        profileRefusal = ""
+        profilePage += 1
+    }
 
     // MARK: Legal jurisdiction, mostly the mailing location
 

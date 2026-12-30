@@ -476,18 +476,12 @@ struct ScreenView: View {
             }
             Section {
                 if !refusal.isEmpty { Notice(kind: .warning, text: refusal) }
-                // Live validation, as on the walkthrough: Run stays disabled
-                // while the screen's own check() would refuse, with the
-                // reason stated neutrally — not as an error on tap.
-                if let blocker = runBlocker {
-                    Text(blocker).font(.caption).foregroundStyle(.secondary)
-                }
                 HStack {
                     Button { run() } label: {
                         Label("Run", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(tool.busy || runBlocker != nil)
+                    .disabled(tool.busy)
                     .keyboardShortcut(.defaultAction)
                     if tool.busy { ProgressView().controlSize(.small) }
                     Spacer()
@@ -667,23 +661,6 @@ struct ScreenView: View {
     private func binding(_ field: Field) -> Binding<String> {
         Binding(get: { text[field.id] ?? field.def }, set: { text[field.id] = $0 })
     }
-
-    /// The values Run would pipe right now, defaults included — the same
-    /// fallback the bindings use, plus the email list in place of its two boxes.
-    private var runValues: Values {
-        var values = Values(text: [:], toggles: [:])
-        for field in screen.fields {
-            values.text[field.id] = text[field.id] ?? field.def
-            values.toggles[field.id] = toggles[field.id] ?? field.defOn
-        }
-        if screen.id == "setup-profile" {
-            values.text["email"] = emailEntries.first ?? ""
-            values.text["email2"] = emailEntries.dropFirst().joined(separator: ", ")
-        }
-        return values
-    }
-
-    private var runBlocker: String? { screen.check(runValues) }
 
     private func control(_ field: Field) -> some View {
         var addressBinding = binding(field)
