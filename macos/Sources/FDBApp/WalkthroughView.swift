@@ -255,7 +255,8 @@ struct WalkthroughView: View {
             WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
                               pageText: "page \(profilePage + 1) of \(Self.profilePages.count)",
                               icon: ScreenIcon.forID("setup-profile"), title: "Your details", blurb: page.title)
-            VStack(alignment: .leading, spacing: 14) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
                 if profilePage == 0 {
                     profileControl(YouScreens.profile.fields.first { $0.id == "name" }!)
                     emailSection
@@ -272,9 +273,9 @@ struct WalkthroughView: View {
                         profileControl(field)
                     }
                 }
+                }
+                .frame(maxWidth: 560, alignment: .leading)
             }
-            .frame(maxWidth: 560)
-            Spacer()
             if !profileRefusal.isEmpty {
                 Notice(kind: .warning, text: profileRefusal)
             }
@@ -320,13 +321,14 @@ struct WalkthroughView: View {
                 Notice(kind: .warning, text: "Some of these companies may not have you yet. This letter gives them your name and email. "
                     + "New first letters will be held until you answer this once on the Write letters screen; follow-ups still go.")
             }
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(inlineVisibleFields(screen)) { field in
-                    inlineControl(field)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(inlineVisibleFields(screen)) { field in
+                        inlineControl(field)
+                    }
                 }
+                .frame(maxWidth: 560, alignment: .leading)
             }
-            .frame(maxWidth: 560)
-            Spacer()
             if !inlineRefusal.isEmpty {
                 Notice(kind: .warning, text: inlineRefusal)
             }
@@ -471,16 +473,17 @@ struct WalkthroughView: View {
                               icon: ScreenIcon.forID("setup-mail"), title: WalkthroughStep.mailbox.title,
                               blurb: page.title)
             Text(WalkthroughStep.mailbox.detail).font(.callout).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 14) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
                 ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
                                                  provider: mailboxText["provider"] ?? "smtp",
                                                  toggles: mailboxToggles, text: mailboxText)
                             .filter { page.ids.contains($0.id) }) { field in
                     mailboxControl(field)
                 }
+                }
+                .frame(maxWidth: 560, alignment: .leading)
             }
-            .frame(maxWidth: 560)
-            Spacer()
             if !mailboxRefusal.isEmpty {
                 Notice(kind: .warning, text: mailboxRefusal)
             }
