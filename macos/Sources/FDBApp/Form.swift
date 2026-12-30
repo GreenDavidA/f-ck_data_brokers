@@ -395,7 +395,7 @@ struct ScreenView: View {
                     // YouScreens.visibleFields, shared with the walkthrough.
                     ForEach(YouScreens.visibleFields(screen.fields,
                                                      provider: text["provider"] ?? "smtp",
-                                                     remember: toggles["remember"] ?? false)) { field in control(field) }
+                                                     toggles: toggles)) { field in control(field) }
                 } else {
                     ForEach(screen.fields) { field in control(field) }
                 }

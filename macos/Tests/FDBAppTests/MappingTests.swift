@@ -73,7 +73,7 @@ final class MappingTests: XCTestCase {
         XCTAssertNil(clear.stdin)
 
         let smtp = screen.build(values(["provider": "smtp", "smtp_server": "smtp.mail.me.com:587", "smtp_password": "pw1"],
-                                       ["remember": true]), Facts())
+                                       ["save_smtp": true, "save_imap": true]), Facts())
         XCTAssertEqual(smtp.argv, ["setup", "--mail", "smtp", "--remember"])
         XCTAssertEqual(answers(smtp).count, 9, "server, security, user; server, security, user; CA; then the two passwords")
         XCTAssertEqual(answers(smtp).first, "smtp.mail.me.com:587")
@@ -85,23 +85,32 @@ final class MappingTests: XCTestCase {
         XCTAssertEqual(answers(gmail), ["client-1"], "gmail has no tenant question")
 
         // Saving passwords needs the SMTP password for bridge too, not
-        // just smtp: the CLI asks for both under --remember either way.
-        XCTAssertNotNil(screen.check(values(["provider": "bridge"], ["remember": true])))
-        XCTAssertNil(screen.check(values(["provider": "bridge", "smtp_password": "pw1"], ["remember": true])))
+        // just smtp: the CLI asks for both under --remember either way,
+        // SMTP first — so either page's checkbox needs it entered.
+        XCTAssertNotNil(screen.check(values(["provider": "bridge"], ["save_smtp": true])))
+        XCTAssertNotNil(screen.check(values(["provider": "bridge"], ["save_imap": true])))
+        XCTAssertNil(screen.check(values(["provider": "bridge", "smtp_password": "pw1"], ["save_imap": true])))
         XCTAssertNil(screen.check(values(["provider": "bridge"])), "without saving, no password is asked")
-        XCTAssertEqual(screen.fields.first { $0.id == "remember" }?.label,
-                       "Save passwords in the system password manager")
+        XCTAssertEqual(screen.fields.first { $0.id == "save_smtp" }?.label,
+                       "Save SMTP password in the system password manager")
+        XCTAssertEqual(screen.fields.first { $0.id == "save_imap" }?.label,
+                       "Save IMAP password in the system password manager")
 
         // The provider decides which fields are asked for, and the
         // Microsoft tenant only appears for graph.
-        func ids(_ provider: String, _ remember: Bool = false) -> [String] {
-            YouScreens.visibleFields(screen.fields, provider: provider, remember: remember).map(\.id)
+        func ids(_ provider: String, _ toggles: [String: Bool] = [:]) -> [String] {
+            YouScreens.visibleFields(screen.fields, provider: provider, toggles: toggles).map(\.id)
         }
         XCTAssertTrue(ids("smtp").contains("smtp_server") && ids("smtp").contains("imap_user"))
         XCTAssertFalse(ids("smtp").contains("oauth_id"), "server providers never ask for a client ID")
-        XCTAssertFalse(ids("smtp").contains("smtp_password"), "passwords appear only when saving")
-        XCTAssertTrue(ids("smtp", true).contains("smtp_password") && ids("smtp", true).contains("imap_password"))
-        XCTAssertTrue(ids("bridge", true).contains("smtp_password"), "bridge asks for passwords like smtp")
+        XCTAssertFalse(ids("smtp").contains("smtp_password"), "passwords appear only when their own checkbox is ticked")
+        XCTAssertTrue(ids("smtp", ["save_smtp": true]).contains("smtp_password"))
+        XCTAssertFalse(ids("smtp", ["save_smtp": true]).contains("imap_password"),
+                       "the SMTP checkbox reveals only the SMTP password")
+        XCTAssertTrue(ids("smtp", ["save_imap": true]).contains("imap_password"))
+        XCTAssertFalse(ids("smtp", ["save_imap": true]).contains("smtp_password"),
+                       "the IMAP checkbox reveals only the IMAP password")
+        XCTAssertTrue(ids("bridge", ["save_smtp": true]).contains("smtp_password"), "bridge asks for passwords like smtp")
         XCTAssertTrue(ids("graph").contains("oauth_id") && ids("graph").contains("tenant"))
         XCTAssertFalse(ids("graph").contains("smtp_server"))
         XCTAssertTrue(ids("gmail").contains("oauth_id") && !ids("gmail").contains("tenant"),

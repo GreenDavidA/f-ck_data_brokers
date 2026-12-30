@@ -323,7 +323,8 @@ struct WalkthroughView: View {
     // MARK: Mailbox, inline
 
     /// SMTP and IMAP on different pages, as the CLI asks for them in
-    /// separate blocks (CA after IMAP, passwords last). OAuth providers
+    /// separate blocks. Each page has its own "Save … password"
+    /// checkbox revealing that page's password field. OAuth providers
     /// ask for a client ID instead, tenant only for Microsoft, so they
     /// fit on one page; clear asks for nothing else.
     private var mailboxPages: [(title: String, ids: [String])] {
@@ -335,9 +336,10 @@ struct WalkthroughView: View {
         case "clear":
             return [("Mailbox", ["provider"])]
         default:
-            return [("Sending (SMTP)", ["provider", "smtp_server", "smtp_security", "smtp_user"]),
-                    ("Reading (IMAP)", ["imap_server", "imap_security", "imap_user", "ca"]),
-                    ("Save passwords", ["remember", "smtp_password", "imap_password"])]
+            return [("Sending (SMTP)", ["provider", "smtp_server", "smtp_security", "smtp_user",
+                                        "save_smtp", "smtp_password"]),
+                    ("Reading (IMAP)", ["imap_server", "imap_security", "imap_user",
+                                        "save_imap", "imap_password", "ca"])]
         }
     }
 
@@ -355,7 +357,7 @@ struct WalkthroughView: View {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(YouScreens.visibleFields(YouScreens.mailbox.fields,
                                                  provider: mailboxText["provider"] ?? "smtp",
-                                                 remember: mailboxToggles["remember"] ?? false)
+                                                 toggles: mailboxToggles)
                             .filter { page.ids.contains($0.id) }) { field in
                     mailboxControl(field)
                 }

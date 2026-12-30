@@ -49,49 +49,61 @@ enum YouScreens {
         id: "setup-mail", title: "Mailbox",
         blurb: "Configure the mailbox letters leave from and replies are read from. For iCloud: create an app-specific "
             + "password at appleid.apple.com (Sign-In and Security), then enter smtp.mail.me.com:587 and imap.mail.me.com:993 "
-            + "with that password. Ticking “Save passwords in the system password manager” saves them there — which is what scheduled runs use.",
+            + "with that password. Tick “Save SMTP password” or “Save IMAP password” to keep them in the system password "
+            + "manager — which is what scheduled runs use. The tool saves both together when either is ticked, and asks "
+            + "for the SMTP password first.",
         fields: [
             Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]), def: "smtp"),
             Field(id: "smtp_server", label: "SMTP server (host:port)", kind: .text, placeholder: "smtp.mail.me.com:587",
                   help: "Blank accepts the tool's default for your email's provider."),
             Field(id: "smtp_security", label: "SMTP security", kind: .choice(["", "starttls", "ssl"]), def: "starttls"),
             Field(id: "smtp_user", label: "SMTP username", kind: .text, help: "Blank is your email address."),
+            Field(id: "save_smtp", label: "Save SMTP password in the system password manager", kind: .toggle),
+            Field(id: "smtp_password", label: "SMTP app password", kind: .secret),
             Field(id: "imap_server", label: "IMAP server (host:port)", kind: .text, placeholder: "imap.mail.me.com:993"),
             Field(id: "imap_security", label: "IMAP security", kind: .choice(["", "starttls", "ssl"]), def: "ssl"),
             Field(id: "imap_user", label: "IMAP username", kind: .text),
+            Field(id: "save_imap", label: "Save IMAP password in the system password manager", kind: .toggle),
+            Field(id: "imap_password", label: "IMAP password", kind: .secret, help: "Blank uses the SMTP password."),
             Field(id: "ca", label: "Trusted TLS certificate file (PEM)", kind: .text, help: "Blank is system trust."),
             Field(id: "oauth_id", label: "OAuth application client ID", kind: .text,
                   help: "For graph/gmail: from your own app registration. Sign-in then finishes in a browser window."),
             Field(id: "tenant", label: "Microsoft tenant ID or domain", kind: .text, help: "For graph only.", def: "common"),
             Field(id: "remember", label: "Save passwords in the system password manager", kind: .toggle),
-            Field(id: "smtp_password", label: "SMTP app password", kind: .secret),
-            Field(id: "imap_password", label: "IMAP password", kind: .secret, help: "Blank uses the SMTP password."),
         ],
         build: { v, _ in
             let provider = v.v("provider")
             guard provider != "clear" else { return Run(argv: ["setup", "--mail", "clear"]) }
+            // The CLI has one --remember flag: it asks for both passwords
+            // (SMTP first, IMAP blank = same) when either page's checkbox
+            // is ticked. OAuth providers sign in in a browser instead.
+            let remember = ["graph", "gmail"].contains(provider) ? v.on("remember")
+                : v.on("save_smtp") || v.on("save_imap")
             var answers: [String]
-            if provider == "graph" || provider == "gmail" {
+            if ["graph", "gmail"].contains(provider) {
                 answers = [v.v("oauth_id")]
                 if provider == "graph" { answers.append(v.v("tenant")) }
             } else {
                 answers = [v.v("smtp_server"), v.v("smtp_security"), v.v("smtp_user"),
                            v.v("imap_server"), v.v("imap_security"), v.v("imap_user"), v.v("ca")]
-                if v.on("remember") { answers += [v.v("smtp_password"), v.v("imap_password")] }
+                if remember { answers += [v.v("smtp_password"), v.v("imap_password")] }
             }
             var argv = ["setup", "--mail", provider]
-            if v.on("remember") { argv.append("--remember") }
+            if remember { argv.append("--remember") }
             return Run(argv: argv, stdin: Run.lines(answers))
         },
         check: { v in
             if v.v("provider") == "clear" { return nil }
-            if (v.v("provider") == "graph" || v.v("provider") == "gmail") && v.v("oauth_id").isEmpty {
+            if ["graph", "gmail"].contains(v.v("provider")) && v.v("oauth_id").isEmpty {
                 return "The OAuth providers need your application's client ID."
             }
-            // smtp and bridge both ask for passwords under --remember; the
-            // OAuth providers sign in in a browser instead.
-            if ["smtp", "bridge"].contains(v.v("provider")) && v.on("remember") && v.v("smtp_password").isEmpty {
-                return "Saving passwords needs the SMTP password."
+            // smtp and bridge both ask for passwords under --remember, SMTP
+            // first — so saving either one needs the SMTP password entered.
+            if ["smtp", "bridge"].contains(v.v("provider"))
+                && (v.on("save_smtp") || v.on("save_imap")) && v.v("smtp_password").isEmpty {
+                return v.on("save_imap") && !v.on("save_smtp")
+                    ? "Saving an IMAP password also needs the SMTP password — the tool asks for it first. Tick “Save SMTP password” on the sending page."
+                    : "Saving passwords needs the SMTP password."
             }
             return nil
         },
@@ -100,16 +112,17 @@ enum YouScreens {
     /// Which mailbox fields the current answers ask for: the CLI prompts
     /// only for the chosen provider's questions (servers for smtp/bridge,
     /// a client ID for the OAuth providers, a tenant only for graph),
-    /// and for passwords only when saving them. Both the Mailbox screen
-    /// and the walkthrough's inline step render through this, so the two
-    /// never drift.
-    static func visibleFields(_ fields: [Field], provider: String, remember: Bool) -> [Field] {
+    /// and for a password only when that page's own checkbox is ticked.
+    /// Both the Mailbox screen and the walkthrough's inline step render
+    /// through this, so the two never drift.
+    static func visibleFields(_ fields: [Field], provider: String, toggles: [String: Bool]) -> [Field] {
         fields.filter { field in
             switch field.id {
             case "provider": return true
-            case "remember": return provider != "clear"
-            case "smtp_password", "imap_password":
-                return remember && ["smtp", "bridge"].contains(provider)
+            case "remember": return ["graph", "gmail"].contains(provider)
+            case "save_smtp", "save_imap": return ["smtp", "bridge"].contains(provider)
+            case "smtp_password": return ["smtp", "bridge"].contains(provider) && (toggles["save_smtp"] ?? false)
+            case "imap_password": return ["smtp", "bridge"].contains(provider) && (toggles["save_imap"] ?? false)
             case "smtp_server", "smtp_security", "smtp_user",
                  "imap_server", "imap_security", "imap_user", "ca":
                 return ["smtp", "bridge"].contains(provider)
