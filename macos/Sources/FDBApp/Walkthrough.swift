@@ -1,17 +1,19 @@
-// The first-run walkthrough: a checklist in the CLI Get-started order — details, broker list, first
-// letters, send — with Mailbox optional in between. Done is raw state.json / mail.json truth only (D5);
-// a skipped step is stamped in app-side UserDefaults, never in the tool's records, and state.json truth
-// always wins over a skip. Having a LaunchAgent plist is not a gate.
+// The first-run walkthrough: a checklist in the CLI Get-started order — details, first
+// letters, send — with Mailbox optional in between. The broker list is not a step:
+// it is downloaded automatically once the details are saved (and on startup when a
+// profile exists but no list does), so the user never has to ask for it. Done is
+// raw state.json / mail.json truth only (D5); a skipped step is stamped in
+// app-side UserDefaults, never in the tool's records, and state.json truth always
+// wins over a skip. Having a LaunchAgent plist is not a gate.
 
 import Foundation
 
 enum WalkthroughStep: CaseIterable, Identifiable {
-    case details, list, mailbox, letters, send
+    case details, mailbox, letters, send
 
     var id: String {
         switch self {
         case .details: return "details"
-        case .list: return "list"
         case .mailbox: return "mailbox"
         case .letters: return "letters"
         case .send: return "send"
@@ -21,7 +23,6 @@ enum WalkthroughStep: CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .details: return "Your details"
-        case .list: return "Download the list"
         case .mailbox: return "Mailbox (optional)"
         case .letters: return "First letters"
         case .send: return "Send what is waiting"
@@ -30,8 +31,7 @@ enum WalkthroughStep: CaseIterable, Identifiable {
 
     var blurb: String {
         switch self {
-        case .details: return "Your legal name, email address and where you live. Letters are written with these details."
-        case .list: return "Download the current public list of data brokers."
+        case .details: return "Your legal name, email address and where you live. Letters are written with these details. The broker list downloads itself once these are saved."
         case .mailbox: return "Connect the mailbox letters leave from and replies are read from."
         case .letters: return "Write removal letters as drafts for the brokers on your list."
         case .send: return "Send the drafts that are waiting."
@@ -42,7 +42,6 @@ enum WalkthroughStep: CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .details: return "Enter your name, email address, town and region, and pick the location your request covers. Saved on this Mac only."
-        case .list: return "The list is downloaded and your own corrections are kept. Nothing is sent to anyone."
         case .mailbox: return "Enter the SMTP and IMAP servers for your provider and an app password. With Remember, the password is stored in the Keychain."
         case .letters: return "Up to 20 drafts are written first. Review them before sending anything."
         case .send: return "Sends up to 20 letters from your mailbox, only to brokers on your list."
@@ -53,7 +52,6 @@ enum WalkthroughStep: CaseIterable, Identifiable {
     var actionTitle: String {
         switch self {
         case .details: return "Enter your details"
-        case .list: return "Download the list"
         case .mailbox: return "Set up the mailbox"
         case .letters: return "Write letters"
         case .send: return "Send what is waiting"
@@ -63,7 +61,6 @@ enum WalkthroughStep: CaseIterable, Identifiable {
     var destination: String {
         switch self {
         case .details: return "setup-profile"
-        case .list: return "brokers-import"
         case .mailbox: return "setup-mail"
         case .letters: return "letters"
         case .send: return "send"
@@ -75,7 +72,6 @@ enum WalkthroughStep: CaseIterable, Identifiable {
     func isDone(summary: Summary, mail: MailFacts) -> Bool {
         switch self {
         case .details: return summary.hasProfile && summary.placeValid
-        case .list: return summary.hasList
         case .mailbox: return mail.exists
         case .letters: return summary.drafts > 0 || summary.formsWaiting > 0
         case .send: return summary.sentCount > 0

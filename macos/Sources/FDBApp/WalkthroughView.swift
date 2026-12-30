@@ -1,4 +1,4 @@
-// The first-run walkthrough as a wizard: a welcome screen, then five steps in a two-pane layout
+// The first-run walkthrough as a wizard: a welcome screen, then four steps in a two-pane layout
 // (step list on the left, the current step on the right), each step opening its screen as a sheet.
 // Progress counts steps actually Done or Skipped, never position. Done is state.json / mail.json
 // truth, re-checked on every render; a skip never hides a step that is done. Nothing here mentions
@@ -57,6 +57,9 @@ struct WalkthroughView: View {
     // Page 3 duplicates the mailing location, by default the same as page 2.
     @State private var sameAsMailing = true
     @State private var jurisdictionText: [String: String] = [:]
+    /// The list download is automatic, once per wizard appearance — not a step
+    /// the user has to ask for.
+    @State private var listAttempted = false
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -141,8 +144,8 @@ struct WalkthroughView: View {
                 }
             }
             .padding(.vertical, 4)
-            Text("Five short steps, a few minutes. Everything stays on this Mac, and you can skip any "
-                + "step and come back to it later.")
+            Text("Four short steps, a few minutes. The broker list downloads itself once your details "
+                + "are saved. Everything stays on this Mac, and you can skip any step and come back to it later.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 520)
@@ -219,6 +222,20 @@ struct WalkthroughView: View {
                 ScreenView(tool: tool, records: records, screen: screen)
                     .frame(minWidth: 560, minHeight: 480)
             }
+        }
+        .onAppear { autoDownloadListIfNeeded() }
+    }
+
+    /// Re-entering the wizard with a saved profile but no list (for
+    /// example after quitting mid-setup): the list downloads itself,
+    /// once, without a step or a button.
+    private func autoDownloadListIfNeeded() {
+        guard !listAttempted, let summary, summary.hasProfile, summary.placeValid,
+              !summary.hasList, !tool.busy else { return }
+        listAttempted = true
+        Task {
+            _ = await tool.run(["brokers"])
+            records.refresh()
         }
     }
 
@@ -436,7 +453,16 @@ struct WalkthroughView: View {
             let result = await tool.run(built.argv, stdin: built.stdin)
             records.refresh()
             if result.ok, let summary = summary, WalkthroughStep.details.isDone(summary: summary, mail: mail) {
-                selectedStep = .list
+                // The list is not a step: download it now, with the profile
+                // known, so regional places get their reviewed list. A
+                // failure leaves the Dashboard's "No broker list yet"
+                // widget as the retry; letters also fetch the list if empty.
+                listAttempted = true
+                if !summary.hasList {
+                    _ = await tool.run(["brokers"])
+                    records.refresh()
+                }
+                selectedStep = .mailbox
             } else if result.ok {
                 profileResult = "Saved, but the location still needs a valid pick — choose one and try Next again."
             } else {

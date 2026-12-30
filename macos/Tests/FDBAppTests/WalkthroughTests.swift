@@ -17,10 +17,9 @@ final class WalkthroughTests: XCTestCase {
         summary.placeValid = true
         XCTAssertTrue(done(.details, summary))
 
-        summary.hasList = true
-        XCTAssertTrue(done(.list, summary))
-        summary.hasList = false
-        XCTAssertFalse(done(.list, summary))
+        // The list is not a step: it downloads automatically after the
+        // details, so no WalkthroughStep is gated on hasList.
+        XCTAssertEqual(WalkthroughStep.allCases.count, 4)
 
         XCTAssertFalse(done(.mailbox, summary))
         XCTAssertTrue(done(.mailbox, summary, MailFacts(exists: true)))
@@ -42,7 +41,6 @@ final class WalkthroughTests: XCTestCase {
         var summary = Summary()
         summary.hasProfile = true
         summary.placeValid = true
-        summary.hasList = true
         summary.drafts = 1
         summary.sentCount = 1
         XCTAssertFalse(Walkthrough.isComplete(summary: summary, mail: MailFacts(), skipped: []),

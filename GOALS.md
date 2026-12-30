@@ -326,11 +326,14 @@ to decide, settled:
   is a picker over these keys.
 - **D5 — Walkthrough Done criteria, plist not a gate.** A step is Done
   from raw facts only: details — a profile whose `place` is a valid
-  PLACES key; broker list — brokers loaded and not all `me-` hand-adds;
-  mailbox (optional) — `mail.json` exists; first letters — a draft or
-  form sheet exists; send — a request has `sent_at`. Skipped steps are
-  stamped in app-side storage and `state.json` truth wins over a skip.
-  Having a LaunchAgent plist is *not* a walkthrough gate.
+  PLACES key; mailbox (optional) — `mail.json` exists; first letters — a
+  draft or form sheet exists; send — a request has `sent_at`. The
+  broker list is not a step: it downloads automatically (`brokers`)
+  once the details are saved, and on startup when a profile exists but
+  no list does (`hasList` — brokers loaded and not all `me-` hand-adds
+  — remains the Dashboard widget's fact). Skipped steps are stamped in
+  app-side storage and `state.json` truth wins over a skip. Having a
+  LaunchAgent plist is *not* a walkthrough gate.
 - **D6 — All-quiet is narrow.** The "All quiet" line appears only when
   the widget stack is empty *and* a LaunchAgent plist exists.
 - **D7 — Schedule `--limit` always passed.** Schedule install always

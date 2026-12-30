@@ -8,6 +8,10 @@ struct ContentView: View {
     @StateObject private var records: Records
     @StateObject private var config: Config
     @State private var selection = "dashboard"
+    /// The list downloads itself once per launch when a profile exists but
+    /// no list does — the same rule as the walkthrough, for users who
+    /// dismissed the wizard with only their details saved.
+    @State private var startupListAttempted = false
 
     init(config: Config) {
         _config = StateObject(wrappedValue: config)
@@ -77,8 +81,20 @@ struct ContentView: View {
             .navigationSplitViewStyle(.balanced)
             .tint(Design.accent)
             .frame(minWidth: 860, minHeight: 560)
-            .task { Notify.askPermission() }
+            .task {
+                Notify.askPermission()
+                await autoDownloadListOnStartup()
+            }
         }
+    }
+
+    private func autoDownloadListOnStartup() async {
+        guard !startupListAttempted else { return }
+        startupListAttempted = true
+        guard case .loaded(let summary) = records.load,
+              summary.hasProfile, summary.placeValid, !summary.hasList else { return }
+        _ = await tool.run(["brokers"])
+        records.refresh()
     }
 
     @ViewBuilder
