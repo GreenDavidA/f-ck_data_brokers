@@ -34,7 +34,8 @@ enum BrokerScreens {
         fields: [
             Field(id: "text", label: "Part of a name", kind: .text),
             Field(id: "registered", label: "Only government-registry brokers", kind: .toggle),
-            Field(id: "type", label: "Only one type", kind: .text, placeholder: "e.g. people-search — run Types to see them"),
+            Field(id: "type", label: "Only one kind of company", kind: .choice(BrokerKinds.options),
+                  help: BrokerKinds.help, choiceLabels: BrokerKinds.labels),
             Field(id: "optout", label: "Takes an opt-out how", kind: .choice(["", "email", "form", "listing", "device"])),
         ],
         build: { v, _ in

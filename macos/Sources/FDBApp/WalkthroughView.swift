@@ -477,7 +477,7 @@ struct WalkthroughView: View {
             if !mailboxResult.isEmpty {
                 Notice(kind: .success, text: mailboxResult)
             }
-            if isLast, let blocker = mailboxBlocker {
+            if let blocker = isLast ? mailboxBlocker : mailboxPageBlocker {
                 Text(blocker).font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
@@ -499,7 +499,7 @@ struct WalkthroughView: View {
                     Button("Next") { mailboxPage += 1 }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(tool.busy)
+                        .disabled(tool.busy || mailboxPageBlocker != nil)
                 }
             }
         }
@@ -518,6 +518,17 @@ struct WalkthroughView: View {
     }
 
     private var mailboxBlocker: String? { YouScreens.mailbox.check(mailboxValues) }
+
+    /// This page's own requirement before Next: the server field on the
+    /// sending and reading pages. Other pages are validated on save.
+    private var mailboxPageBlocker: String? {
+        guard ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp") else { return nil }
+        switch mailboxPageIndex {
+        case 0: return (mailboxText["smtp_server"] ?? "").isEmpty ? "Give the SMTP server." : nil
+        case 1: return (mailboxText["imap_server"] ?? "").isEmpty ? "Give the IMAP server." : nil
+        default: return nil
+        }
+    }
 
     private func seedMailbox() {
         if mailboxText.isEmpty {

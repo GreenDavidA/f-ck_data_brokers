@@ -55,12 +55,13 @@ enum YouScreens {
         fields: [
             Field(id: "provider", label: "Provider", kind: .choice(["smtp", "bridge", "graph", "gmail", "clear"]), def: "smtp"),
             Field(id: "smtp_server", label: "SMTP server (host:port)", kind: .text, placeholder: "smtp.mail.me.com:587",
-                  help: "Blank accepts the tool's default for your email's provider."),
+                  help: "The sending server, with a port — e.g. smtp.mail.me.com:587.", required: true),
             Field(id: "smtp_security", label: "SMTP security", kind: .choice(["", "starttls", "ssl"]), def: "starttls"),
             Field(id: "smtp_user", label: "SMTP username", kind: .text, help: "Blank is your email address."),
             Field(id: "save_smtp", label: "Save SMTP password in the system password manager", kind: .toggle),
             Field(id: "smtp_password", label: "SMTP app password", kind: .secret),
-            Field(id: "imap_server", label: "IMAP server (host:port)", kind: .text, placeholder: "imap.mail.me.com:993"),
+            Field(id: "imap_server", label: "IMAP server (host:port)", kind: .text, placeholder: "imap.mail.me.com:993",
+                  help: "The reading server, with a port — e.g. imap.mail.me.com:993.", required: true),
             Field(id: "imap_security", label: "IMAP security", kind: .choice(["", "starttls", "ssl"]), def: "ssl"),
             Field(id: "imap_user", label: "IMAP username", kind: .text),
             Field(id: "save_imap", label: "Save IMAP password in the system password manager", kind: .toggle),
@@ -96,6 +97,13 @@ enum YouScreens {
             if v.v("provider") == "clear" { return nil }
             if ["graph", "gmail"].contains(v.v("provider")) && v.v("oauth_id").isEmpty {
                 return "The OAuth providers need your application's client ID."
+            }
+            // The servers are required, not defaulted: a blank one used to
+            // fall back to a guessed default, and only failed for providers
+            // the tool does not know. Saying so up front is clearer.
+            if ["smtp", "bridge"].contains(v.v("provider")) {
+                if v.v("smtp_server").isEmpty { return "Give the SMTP server." }
+                if v.v("imap_server").isEmpty { return "Give the IMAP server." }
             }
             // smtp and bridge both ask for passwords under --remember, SMTP
             // first — so saving either one needs the SMTP password entered.

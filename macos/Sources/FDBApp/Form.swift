@@ -80,6 +80,31 @@ enum Plausible {
     }
 }
 
+/// The closed set of company kinds (kinds.TYPES): what a company does
+/// with people's data. A "type" filter is a pick from this list, never
+/// free text — the CLI refuses a word that is not a type. The piped
+/// value stays the key; the dropdown shows the key with what it means.
+enum BrokerKinds {
+    static let options: [String] = ["", "people-search", "public-records", "marketing", "advertising",
+                                    "location", "work-contacts", "risk", "health", "platform",
+                                    "phone-company", "other", "unsorted"]
+    static let labels: [String: String] = [
+        "people-search": "people-search — look people up by name, phone or address",
+        "public-records": "public-records — publish court, arrest or property records",
+        "marketing": "marketing — sell lists, leads or audiences for mail, email and phone marketing",
+        "advertising": "advertising — online advertising and measurement, mostly by cookie or device",
+        "location": "location — sell where phones and people go",
+        "work-contacts": "work-contacts — sell contact details of people at work",
+        "risk": "risk — identity checks, fraud, credit, background and debt tracing",
+        "health": "health — sell data about patients, health or care professionals",
+        "platform": "platform — social media, shops and big tech you may have an account with",
+        "phone-company": "phone-company — phone carriers",
+        "other": "other — sell data in another way",
+        "unsorted": "unsorted — not settled from the company's own pages yet",
+    ]
+    static let help = "A kind is what a company does with people's data. Leave blank to write to every kind."
+}
+
 /// The region field's label and help, once the country is known: the one
 /// word for that country (UK needs "County or local area" — a county is not
 /// every UK area; Australia needs "State or territory" for the same reason).

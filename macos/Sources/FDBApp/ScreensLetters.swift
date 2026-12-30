@@ -11,14 +11,15 @@ enum LetterScreens {
             + "hold you yet, and the letter gives them your name and email — is answered here the first time, and never asked again.",
         fields: [
             Field(id: "limit", label: "How many letters", kind: .number, def: "20"),
-            Field(id: "type", label: "Only one type", kind: .text, placeholder: "e.g. people-search — run Types to see them"),
+            Field(id: "type", label: "Only one kind of company", kind: .choice(BrokerKinds.options),
+                  help: BrokerKinds.help, choiceLabels: BrokerKinds.labels),
             Field(id: "match", label: "Only names containing", kind: .text),
             Field(id: "registered", label: "Only government-registry brokers", kind: .toggle),
             Field(id: "everything", label: "Everything, account included (with --match)", kind: .toggle),
             Field(id: "myNumber", label: "Include my own phone number (HK/TW apps)", kind: .toggle),
             Field(id: "myPhone", label: "Your number, with country code", kind: .secret, help: "For HKJunkCall or Whoscall only; +852 or +886."),
-            Field(id: "warning", label: "Write to them anyway?", kind: .choice(["y", "n"]),
-                  help: "Asked by the tool only until you have answered it once.", def: "n"),
+            Field(id: "warning", label: "Write to them anyway?", kind: .toggle,
+                  help: "Some companies may not have you yet. This letter gives them your name and email. Tick to write anyway; leave unticked and nothing is written this run. Asked only until answered once.", defOn: false),
         ],
         build: { v, facts in
             var argv = ["letters", "--limit", v.v("limit")]
@@ -28,7 +29,7 @@ enum LetterScreens {
             if v.on("everything") { argv.append("--everything") }
             if v.on("myNumber") { argv.append("--my-number") }
             var answers: [String] = []
-            if facts.warningNeeded { answers.append(v.v("warning")) }  // the tool asks only until the warning is answered
+            if facts.warningNeeded { answers.append(v.on("warning") ? "y" : "n") }  // the tool asks only until the warning is answered
             if v.on("myNumber") { answers.append(v.v("myPhone")) }     // then once per HK/TW broker that needs it
             return Run(argv: argv, stdin: Run.lines(answers))
         },
@@ -44,7 +45,8 @@ enum LetterScreens {
             + "record it with Sent. Limit 0 shows the forms already waiting.",
         fields: [
             Field(id: "limit", label: "How many forms", kind: .number, def: "10"),
-            Field(id: "type", label: "Only one type", kind: .text),
+            Field(id: "type", label: "Only one kind of company", kind: .choice(BrokerKinds.options),
+                  help: BrokerKinds.help, choiceLabels: BrokerKinds.labels),
             Field(id: "match", label: "Only names containing", kind: .text),
             Field(id: "registered", label: "Only government-registry brokers", kind: .toggle),
         ],

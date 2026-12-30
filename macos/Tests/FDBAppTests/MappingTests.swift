@@ -22,17 +22,17 @@ final class MappingTests: XCTestCase {
 
     func test_letters_pipes_the_warning_only_while_the_tool_would_ask() {
         let screen = LetterScreens.letters
-        let asked = screen.build(values(["warning": "y"]), Facts(warningNeeded: true))
+        let asked = screen.build(values([:], ["warning": true]), Facts(warningNeeded: true))
         XCTAssertEqual(asked.argv.first, "letters")
         XCTAssertEqual(answers(asked).first, "y")
 
-        let answered = screen.build(values(["warning": "y"]), Facts(warningNeeded: false))
+        let answered = screen.build(values([:], ["warning": true]), Facts(warningNeeded: false))
         XCTAssertNil(answered.stdin, "the tool does not ask once the warning is answered; piping y anyway would feed the next prompt")
 
-        let refused = screen.build(values(["warning": "n"]), Facts(warningNeeded: true))
+        let refused = screen.build(values([:], ["warning": false]), Facts(warningNeeded: true))
         XCTAssertEqual(answers(refused).first, "n")
 
-        let phone = screen.build(values(["warning": "y", "myPhone": "+852 123"], ["myNumber": true]), Facts(warningNeeded: true))
+        let phone = screen.build(values(["myPhone": "+852 123"], ["warning": true, "myNumber": true]), Facts(warningNeeded: true))
         XCTAssertEqual(answers(phone), ["y", "+852 123"], "the warning comes first, then the number the tool asks for")
         XCTAssertTrue(phone.argv.contains("--my-number"))
 
@@ -87,10 +87,16 @@ final class MappingTests: XCTestCase {
         // Saving passwords needs the SMTP password for bridge too, not
         // just smtp: the CLI asks for both under --remember either way,
         // SMTP first — so either page's checkbox needs it entered.
-        XCTAssertNotNil(screen.check(values(["provider": "bridge"], ["save_smtp": true])))
-        XCTAssertNotNil(screen.check(values(["provider": "bridge"], ["save_imap": true])))
-        XCTAssertNil(screen.check(values(["provider": "bridge", "smtp_password": "pw1"], ["save_imap": true])))
-        XCTAssertNil(screen.check(values(["provider": "bridge"])), "without saving, no password is asked")
+        let bridgeServers = ["provider": "bridge", "smtp_server": "127.0.0.1:1025", "imap_server": "127.0.0.1:1143"]
+        XCTAssertNotNil(screen.check(values(bridgeServers, ["save_smtp": true])))
+        XCTAssertNotNil(screen.check(values(bridgeServers, ["save_imap": true])))
+        XCTAssertNil(screen.check(values(bridgeServers.merging(["smtp_password": "pw1"]) { _, new in new }, ["save_imap": true])))
+        XCTAssertNil(screen.check(values(bridgeServers)), "without saving, no password is asked")
+        XCTAssertEqual(screen.check(values(["provider": "smtp", "smtp_server": "smtp.mail.me.com:587"])), "Give the IMAP server.")
+        XCTAssertEqual(screen.check(values(["provider": "smtp", "imap_server": "imap.mail.me.com:993"])), "Give the SMTP server.")
+        XCTAssertNil(screen.check(values(["provider": "smtp", "smtp_server": "smtp.mail.me.com:587", "imap_server": "imap.mail.me.com:993"])))
+        XCTAssertTrue(screen.fields.first { $0.id == "smtp_server" }?.required == true)
+        XCTAssertTrue(screen.fields.first { $0.id == "imap_server" }?.required == true)
         XCTAssertEqual(screen.fields.first { $0.id == "save_smtp" }?.label,
                        "Save SMTP password in the system password manager")
         XCTAssertEqual(screen.fields.first { $0.id == "save_imap" }?.label,
