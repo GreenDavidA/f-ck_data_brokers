@@ -54,7 +54,14 @@ struct WalkthroughView: View {
     @State private var profileRefusal = ""
     @State private var profileResult = ""
     @State private var profilePage = 0
-    // Page 3 duplicates the mailing location, by default the same as page 2.
+    // The domains page's enable checkboxes: off disables the entry box.
+    // Saved values start enabled (and prefilled); turning one off clears
+    // its saved value on save, as a dash would.
+    @State private var aliasDomainEnabled = false
+    @State private var ownDomainEnabled = false
+    @State private var savedAliasDomain = ""
+    @State private var savedOwnDomain = ""
+    // Page 4 duplicates the mailing location, by default the same as page 3.
     @State private var sameAsMailing = true
     @State private var jurisdictionText: [String: String] = [:]
     /// The saved place, kept when a re-entered wizard's jurisdiction page
@@ -91,11 +98,13 @@ struct WalkthroughView: View {
     /// The in-app review of the drafts just written (SendPageView).
     @State private var showSendPage = false
 
-    /// The details entry as three short pages, so each page fits the pane
+    /// The details entry as four short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
-    /// then the mailing address, then the legal jurisdiction.
+    /// then the optional domains, then the mailing address, then the
+    /// legal jurisdiction.
     private static let profilePages: [(title: String, ids: [String])] = [
-        ("Name and email", ["name", "email", "email2", "reply_only", "alias_domain", "own_domain"]),
+        ("Name and email", ["name", "email", "email2", "reply_only"]),
+        ("Your domains (optional)", ["alias_domain", "own_domain"]),
         ("Mailing location", ["country", "region", "city"]),
         ("Legal jurisdiction location", ["country", "region", "city"]),
     ]
@@ -314,11 +323,12 @@ struct WalkthroughView: View {
                     // "First address is new" is not asked during first-time setup:
                     // it only matters once letters are written, and setup can be
                     // re-run later from the sidebar, which redrafts them. The
-                    // toggle lives on the Your details screen there.
-                    profileControl(YouScreens.profile.fields.first { $0.id == "alias_domain" }!,
-                                   helpOverride: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above.")
-                    profileControl(YouScreens.profile.fields.first { $0.id == "own_domain" }!)
-                } else if profilePage == 2 {
+                    // toggle lives on the Your details screen there. The two
+                    // domain fields have their own page (page 2), with
+                    // enable checkboxes.
+                } else if profilePage == 1 {
+                    domainsPage
+                } else if profilePage == 3 {
                     jurisdictionPage
                 } else {
                     ForEach(YouScreens.profile.fields.filter { page.ids.contains($0.id) }) { field in
@@ -874,6 +884,8 @@ struct WalkthroughView: View {
             if emailEntries.isEmpty { return "Give at least one email address." }
             return nil
         case 1:
+            return nil  // the domains page is all optional
+        case 2:
             return (profileText["country"] ?? "").isEmpty ? "Pick a country or territory." : nil
         default:
             return nil
@@ -956,6 +968,10 @@ struct WalkthroughView: View {
                 profileText["name"] = summary.name
                 profileText["alias_domain"] = summary.aliasDomain
                 profileText["own_domain"] = summary.ownDomain
+                aliasDomainEnabled = !summary.aliasDomain.isEmpty
+                ownDomainEnabled = !summary.ownDomain.isEmpty
+                savedAliasDomain = summary.aliasDomain
+                savedOwnDomain = summary.ownDomain
                 profileText["country"] = summary.country
                 profileText["region"] = summary.region
                 profileText["city"] = summary.city
@@ -967,7 +983,7 @@ struct WalkthroughView: View {
                 } else {
                     // The saved place came from a different jurisdiction
                     // than the mailing location: keep the mailing values
-                    // on page 3 for editing, and preserve the saved place
+                    // on page 4 for editing, and preserve the saved place
                     // until the jurisdiction is actually changed.
                     sameAsMailing = false
                     jurisdictionText = ["country": summary.country, "region": summary.region,
@@ -991,7 +1007,7 @@ struct WalkthroughView: View {
         }
     }
 
-    private func profileControl(_ field: Field, helpOverride: String? = nil) -> some View {
+    private func profileControl(_ field: Field, helpOverride: String? = nil, disabled: Bool = false) -> some View {
         FieldControl(field: field,
                      textValue: profileBinding(field),
                      toggleValue: Binding(get: { profileToggles[field.id] ?? field.defOn },
@@ -999,7 +1015,44 @@ struct WalkthroughView: View {
                      clearable: ["alias_domain", "own_domain", "city", "region", "country"].contains(field.id),
                      labelAbove: true, helpOverride: field.id == "region" ? RegionPrompt.help(for: profileText["country"] ?? "") : helpOverride,
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: profileText["country"] ?? "") : nil,
-                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: profileText["country"] ?? "") : nil)
+                     subdivisionOptions: field.id == "region" ? Subdivisions.options(for: profileText["country"] ?? "") : nil,
+                     disabled: disabled)
+    }
+
+    /// The two domain fields, each behind an enable checkbox: off disables
+    /// the entry box, on lets it be typed. The CLI permits both at once
+    /// (with different domains) — the checkboxes are independent, not a
+    /// choice between them. Explaining what each does is the page's job.
+    private var domainsPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Optional. Both can be used together, with different domains — they do opposite things: one changes where letters come from, the other widens what they ask for.")
+                .font(.caption).foregroundStyle(.secondary)
+            domainSection(
+                title: "Use my own catch-all domain",
+                isOn: $aliasDomainEnabled,
+                explainer: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above.",
+                field: YouScreens.profile.fields.first { $0.id == "alias_domain" }!)
+            domainSection(
+                title: "Ask for records under any address at a domain only I use",
+                isOn: $ownDomainEnabled,
+                explainer: "A domain only you use, such as example.com: letters also ask for records under any address at it, including variants like name+tag. Only enter a domain nobody else uses.",
+                field: YouScreens.profile.fields.first { $0.id == "own_domain" }!)
+        }
+    }
+
+    private func domainSection(title: String, isOn: Binding<Bool>, explainer: String, field: Field) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(title, isOn: isOn)
+            Text(explainer).font(.caption).foregroundStyle(.secondary)
+            profileControl(field, disabled: !isOn.wrappedValue)
+        }
+    }
+
+    /// What a disabled domain checkbox pipes: "-" clears a saved value,
+    /// blank is a no-op when nothing is saved. nil means enabled — pipe
+    /// what the box holds (blank keeps a saved value, "-" clears it).
+    static func domainPipe(enabled: Bool, saved: String) -> String? {
+        enabled ? nil : (saved.isEmpty ? "" : "-")
     }
 
     private func saveProfile() {
@@ -1008,6 +1061,12 @@ struct WalkthroughView: View {
         if let first = emailEntries.first {
             profileText["email"] = first
             profileText["email2"] = emailEntries.dropFirst().joined(separator: ", ")
+        }
+        if let pipe = Self.domainPipe(enabled: aliasDomainEnabled, saved: savedAliasDomain) {
+            profileText["alias_domain"] = pipe
+        }
+        if let pipe = Self.domainPipe(enabled: ownDomainEnabled, saved: savedOwnDomain) {
+            profileText["own_domain"] = pipe
         }
         profileToggles["reply_only"] = false  // never asked during first-time setup
         // The place is derived from the jurisdiction page, not picked directly:

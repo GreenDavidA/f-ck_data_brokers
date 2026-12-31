@@ -42,6 +42,15 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertFalse(done(.send, summary))
     }
 
+    func test_domain_pipe_clears_a_saved_value_only_when_disabled() {
+        XCTAssertNil(WalkthroughView.domainPipe(enabled: true, saved: "optout.example.com"),
+                     "enabled pipes what the box holds")
+        XCTAssertEqual(WalkthroughView.domainPipe(enabled: false, saved: "optout.example.com"), "-",
+                       "disabling clears a saved domain, as a dash would")
+        XCTAssertEqual(WalkthroughView.domainPipe(enabled: false, saved: ""), "",
+                       "disabled with nothing saved pipes blank, a no-op")
+    }
+
     func test_first_unfinished_ignores_skip_stamps() {
         var summary = Summary()
         summary.hasProfile = true
