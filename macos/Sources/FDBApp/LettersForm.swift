@@ -56,37 +56,36 @@ struct KindFilterControl: View {
     @Binding var enabled: Bool
     @Binding var selection: String
 
-    /// The kinds split into three columns of four.
-    private static var columns: [[String]] {
-        stride(from: 0, to: BrokerKinds.kindKeys.count, by: 4).map {
-            Array(BrokerKinds.kindKeys[$0..<min($0 + 4, BrokerKinds.kindKeys.count)])
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle("Only one kind of company", isOn: $enabled)
             Text("A kind is what a company does with people's data. Leave this off to write to every kind. "
                 + "Turn it on and pick one: only companies of that kind are written to, and the number of letters counts within the kind picked.")
                 .font(.caption).foregroundStyle(.secondary)
-            // Three radio columns, one shared selection: the pickers show
-            // only their own kinds, and picking in any column clears the
-            // others. The picked kind's meaning follows the grid.
-            HStack(alignment: .top, spacing: 20) {
-                ForEach(Array(Self.columns.enumerated()), id: \.offset) { _, chunk in
-                    Picker("", selection: $selection) {
-                        ForEach(chunk, id: \.self) { key in
-                            Text(key).tag(key)
+            // Two columns, each kind with its header and what it means;
+            // the hyphenated key stays internal, as the piped value.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20), count: 2),
+                      alignment: .leading, spacing: 16) {
+                ForEach(BrokerKinds.kindKeys, id: \.self) { key in
+                    Button(action: { selection = key }) {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: selection == key ? "largecircle.fill.circle" : "circle")
+                                .foregroundStyle(selection == key ? Color.accentColor : Color.secondary)
+                                .padding(.top, 1)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(BrokerKinds.header(for: key)).font(.callout)
+                                Text(BrokerKinds.description(for: key))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .pickerStyle(.radioGroup)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(BrokerKinds.header(for: key)): \(BrokerKinds.description(for: key))")
                 }
             }
             .disabled(!enabled)
-            if enabled && !selection.isEmpty {
-                Text("\(selection) — \(BrokerKinds.description(for: selection))")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }
     }
 }

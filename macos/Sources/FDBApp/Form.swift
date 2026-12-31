@@ -112,6 +112,13 @@ enum BrokerKinds {
         guard let label = labels[key], let dash = label.range(of: " — ") else { return "" }
         return String(label[dash.upperBound...])
     }
+
+    /// A friendly header for the key, which stays internal: the CLI has
+    /// no display names of its own, only the key and what it means.
+    static func header(for key: String) -> String {
+        let words = key.replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
 }
 
 /// The region field's label and help, once the country is known: the one

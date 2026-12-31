@@ -51,6 +51,14 @@ final class MappingTests: XCTestCase {
         XCTAssertNil(screen.check(values(["limit": "20"], ["kindEnabled": false])))
     }
 
+    func test_kind_headers_are_humanized_codes() {
+        XCTAssertEqual(BrokerKinds.header(for: "phone-company"), "Phone company")
+        XCTAssertEqual(BrokerKinds.header(for: "people-search"), "People search")
+        XCTAssertEqual(BrokerKinds.header(for: "public-records"), "Public records")
+        XCTAssertEqual(BrokerKinds.header(for: "unsorted"), "Unsorted")
+        XCTAssertEqual(BrokerKinds.description(for: "phone-company"), "phone carriers")
+    }
+
     func test_letters_phone_page_only_for_hong_kong_and_taiwan() {
         XCTAssertEqual(LettersPages.pages(place: "hong_kong"), [.count, .filters, .phone])
         XCTAssertEqual(LettersPages.pages(place: "taiwan"), [.count, .filters, .phone])
