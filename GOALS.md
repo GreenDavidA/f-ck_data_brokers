@@ -119,7 +119,10 @@ No App Store — the $99 developer account is not part of this. Instead:
   `schedule` feature and `--json` output were once registered in `cli.py` /
   `commands.py` as exceptions; both were unwrapped (the schedule is written
   by the app itself, notifications diff the records) so no upstream file is
-  modified at all.
+  modified at all. One display exception, documented in `BrokerKinds`: kind
+  headers (*Phone company*, *People search*) are app-invented from the keys
+  because the CLI has no display names; the descriptions under them stay
+  verbatim from `kinds.TYPES`.
 - **Consent before outward action.** Never file, comment on, or open a pull
   request against an upstream issue without the owner's explicit consent for
   that specific action. Tool-side changes worth proposing are registered —

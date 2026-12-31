@@ -113,8 +113,12 @@ enum BrokerKinds {
         return String(label[dash.upperBound...])
     }
 
-    /// A friendly header for the key, which stays internal: the CLI has
-    /// no display names of its own, only the key and what it means.
+    /// A friendly header for the key, which stays internal. Documented
+    /// exception: the CLI has no display names of its own, only the key
+    /// and what it means, so the header is app-invented — the key with
+    /// hyphens as spaces and a capital first letter. The description
+    /// underneath stays verbatim from kinds.TYPES (pinned by
+    /// tests/test_macos_kinds.py); only the header is ours.
     static func header(for key: String) -> String {
         let words = key.replacingOccurrences(of: "-", with: " ")
         return words.prefix(1).uppercased() + words.dropFirst()
