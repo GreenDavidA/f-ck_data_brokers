@@ -23,7 +23,7 @@ enum LetterScreens {
                   help: "Only brokers whose name contains this text."),
             Field(id: "registered", label: "Only government-registry brokers", kind: .toggle,
                   help: "Only brokers on a government registry, for this run."),
-            Field(id: "everything", label: "Everything, account included (with --match)", kind: .toggle,
+            Field(id: "everything", label: "Everything, account included", kind: .toggle,
                   help: "Applies only to a platform named with \"Only names containing\": ask for all of it, your account included."),
             Field(id: "myNumber", label: "Include my own phone number", kind: .toggle),
             Field(id: "myPhone", label: "Your number, with country code", kind: .secret, help: "For HKJunkCall or Whoscall only; +852 or +886."),
@@ -34,7 +34,9 @@ enum LetterScreens {
             if v.on("kindEnabled") && !v.v("type").isEmpty { argv += ["--type", v.v("type")] }
             if !v.v("match").isEmpty { argv += ["--match", v.v("match")] }
             if v.on("registered") { argv.append("--registered") }
-            if v.on("everything") { argv.append("--everything") }
+            // --everything is for a platform named with --match only: a
+            // stale tick with no name typed must not leak into a batch run.
+            if v.on("everything") && !v.v("match").isEmpty { argv.append("--everything") }
             if v.on("myNumber") { argv.append("--my-number") }
             var answers: [String] = []
             if facts.warningNeeded { answers.append(v.on("warning") ? "y" : "n") }  // the tool asks only until the warning is answered

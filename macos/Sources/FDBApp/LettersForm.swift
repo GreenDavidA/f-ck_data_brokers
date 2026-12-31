@@ -182,7 +182,12 @@ struct LettersPageView: View {
             case .filters:
                 control("registered")
                 control("match")
-                control("everything")
+                // --everything only makes sense for a platform named with
+                // --match (the CLI's own wording); the box appears only
+                // once "Only names containing" holds something.
+                if !(text["match"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    control("everything")
+                }
             case .phone:
                 Text("Only for Hong Kong and Taiwan: HKJunkCall and Whoscall ask for your own number, "
                     + "with country code (\(LettersPages.phonePrefix(place: place))). Use your own number only.")

@@ -66,6 +66,16 @@ final class MappingTests: XCTestCase {
         XCTAssertNil(screen.check(values(["limit": "1"], [:])))
     }
 
+    func test_letters_everything_needs_a_name_to_match() {
+        let screen = LetterScreens.letters
+        let unnamed = screen.build(values(["limit": "5"], ["everything": true]), Facts())
+        XCTAssertFalse(unnamed.argv.contains("--everything"),
+                       "--everything is for a platform named with --match only")
+        let named = screen.build(values(["limit": "5", "match": "Example"], ["everything": true]), Facts())
+        XCTAssertTrue(named.argv.contains("--everything"))
+        XCTAssertTrue(named.argv.contains("--match"))
+    }
+
     func test_kind_headers_are_humanized_codes() {
         XCTAssertEqual(BrokerKinds.header(for: "phone-company"), "Phone company")
         XCTAssertEqual(BrokerKinds.header(for: "people-search"), "People search")
