@@ -3,17 +3,7 @@
 // sees exactly what a person would type at a terminal. The tool reads piped input with plain input(), so an
 // answer on a line is an answer — including for password prompts, which the app never echoes to the Log.
 
-import AppKit
 import SwiftUI
-
-/// Open the CLI's own review page for the unsent drafts, read-only:
-/// `letters` writes outbox/send.html, the app only opens it in the
-/// browser. A missing page opens nothing.
-@MainActor
-func openSendPage(config: Config) {
-    guard FileManager.default.fileExists(atPath: config.sendPageFile) else { return }
-    NSWorkspace.shared.open(URL(fileURLWithPath: config.sendPageFile))
-}
 
 struct Field: Identifiable {
     enum Kind: Equatable { case text, secret, area, number, toggle, choice([String]) }
@@ -509,6 +499,8 @@ struct ScreenView: View {
     /// The Write letters screen is paged (LettersPageView); this is the
     /// current page, reset on seed.
     @State private var lettersPage = 0
+    /// The in-app review of the drafts `letters` just wrote (SendPageView).
+    @State private var showSendPage = false
 
     private var currentPlace: String {
         if case .loaded(let summary) = records.load { return summary.place }
@@ -610,7 +602,7 @@ struct ScreenView: View {
                     if screen.id == "letters" && lastOK {
                         // The CLI's review step: the drafts are written,
                         // not sent — look at them before running Send.
-                        Button("Open the send page") { openSendPage(config: records.config) }
+                        Button("Review drafts") { showSendPage = true }
                     }
                     if navigate != nil {
                         Button("Show in Log") { navigate?("log") }
@@ -620,6 +612,9 @@ struct ScreenView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(screen.title)
+        .sheet(isPresented: $showSendPage) {
+            SendPageView(fileURL: URL(fileURLWithPath: records.config.sendPageFile))
+        }
         .onAppear(perform: seed)
         .onChange(of: text["provider"]) { applyMailSuggestion() }
         .confirmationDialog("Write to them anyway?", isPresented: $showWarningConfirm) {

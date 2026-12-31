@@ -88,6 +88,8 @@ struct WalkthroughView: View {
     /// advancing to Send, as the CLI prints its send page for review
     /// before "send" is run. Reset whenever the inline form is re-seeded.
     @State private var lettersReviewed = false
+    /// The in-app review of the drafts just written (SendPageView).
+    @State private var showSendPage = false
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -448,7 +450,7 @@ struct WalkthroughView: View {
                 .buttonStyle(.borderless)
                 Spacer()
                 if lettersReviewed {
-                    Button("Open the send page") { openSendPage(config: config) }
+                    Button("Review drafts") { showSendPage = true }
                         .buttonStyle(.borderless)
                     Button("Continue") { advance() }
                         .buttonStyle(.borderedProminent)
@@ -471,6 +473,9 @@ struct WalkthroughView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(isPresented: $showSendPage) {
+            SendPageView(fileURL: URL(fileURLWithPath: config.sendPageFile))
+        }
         .onAppear { seedInline(screen) }
         .confirmationDialog("Write to them anyway?", isPresented: $showInlineWarning) {
             Button("Write anyway", role: .destructive) {
