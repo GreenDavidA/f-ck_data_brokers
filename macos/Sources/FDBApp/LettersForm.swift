@@ -34,33 +34,87 @@ enum LettersPages {
     }
 }
 
+/// The "How many letters" stepper's range: the count is picked with
+/// up/down buttons, never typed, so it always stays inside 1...20.
+enum LettersLimit {
+    static let range = 1...20
+
+    /// The value to show and pipe for whatever text the binding holds:
+    /// unparseable text falls back to the field's default of 20, and
+    /// anything outside the range clamps to it.
+    static func clamped(_ text: String) -> Int {
+        min(max(Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 20,
+                range.lowerBound), range.upperBound)
+    }
+}
+
+/// "How many letters" as an up/down spinner (1–20), bound to the same
+/// text value the screen's build pipes as --limit.
+struct LettersLimitControl: View {
+    @Binding var value: String
+
+    private var intValue: Binding<Int> {
+        Binding(get: { LettersLimit.clamped(value) },
+                set: { value = String($0) })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("How many letters").font(.callout)
+            Stepper(value: intValue, in: LettersLimit.range) {
+                Text("\(intValue.wrappedValue) letters")
+            }
+            .accessibilityLabel("How many letters")
+            .onAppear { value = String(LettersLimit.clamped(value)) }
+        }
+    }
+}
+
 /// What Next refuses on a page, checked on tap only. The final Run still
 /// runs the screen's own check, which covers the phone page too.
 enum LettersValidation {
     static func nextRefusal(page: LettersPage, text: [String: String], toggles: [String: Bool]) -> String? {
         guard page == .count else { return nil }
-        if Int((text["limit"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) == nil {
-            return "How many letters must be a whole number."
+        guard let limit = Int((text["limit"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)),
+              LettersLimit.range.contains(limit) else {
+            return "How many letters must be between 1 and 20."
         }
         if toggles["kindEnabled"] == true && (text["type"] ?? "").isEmpty {
-            return "Pick a kind, or turn the kind filter off."
+            return "Pick a kind, or choose “Any kind of company”."
         }
         return nil
     }
 }
 
-/// The kind filter as an enable checkbox over a radio grid: unchecked is
-/// the default and means every kind; checked, one kind is picked, and the
-/// number of letters counts within that kind.
+/// The kind filter as a radio pair over a radio grid: "Any kind of
+/// company" (the default) means every kind; "Only one kind of company"
+/// enables the grid below, one kind is picked, and the number of letters
+/// counts within that kind. The pair drives the same `kindEnabled`
+/// toggle the screen's build reads, so the mapping is unchanged.
 struct KindFilterControl: View {
     @Binding var enabled: Bool
     @Binding var selection: String
 
+    private func radioRow(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                Text(title).font(.callout)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("Only one kind of company", isOn: $enabled)
-            Text("A kind is what a company does with people's data. Leave this off to write to every kind. "
-                + "Turn it on and pick one: only companies of that kind are written to, and the number of letters counts within the kind picked.")
+            VStack(alignment: .leading, spacing: 6) {
+                radioRow("Any kind of company", selected: !enabled) { enabled = false }
+                radioRow("Only one kind of company", selected: enabled) { enabled = true }
+            }
+            Text("A kind is what a company does with people's data. Pick “Any kind of company” to write to every kind. "
+                + "Pick “Only one kind of company” and choose one: only companies of that kind are written to, and the number of letters counts within the kind picked.")
                 .font(.caption).foregroundStyle(.secondary)
             // Two columns, each kind with its header and what it means;
             // the hyphenated key stays internal, as the piped value.
@@ -118,7 +172,8 @@ struct LettersPageView: View {
         VStack(alignment: .leading, spacing: 14) {
             switch page {
             case .count:
-                control("limit")
+                LettersLimitControl(value: Binding(get: { text["limit"] ?? field("limit").def },
+                                                   set: { text["limit"] = $0 }))
                 KindFilterControl(
                     enabled: Binding(get: { toggles["kindEnabled"] ?? false },
                                      set: { toggles["kindEnabled"] = $0 }),

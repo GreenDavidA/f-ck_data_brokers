@@ -40,15 +40,30 @@ final class MappingTests: XCTestCase {
         XCTAssertNil(noPhone.stdin)
     }
 
-    func test_letters_kind_filter_needs_the_enable_checkbox() {
+    func test_letters_kind_filter_defaults_to_any_kind() {
         let screen = LetterScreens.letters
-        let off = screen.build(values(["limit": "20", "type": "people-search"], ["kindEnabled": false]), Facts())
-        XCTAssertFalse(off.argv.contains("--type"), "unchecked is the default: every kind, no --type")
-        let on = screen.build(values(["limit": "20", "type": "people-search"], ["kindEnabled": true]), Facts())
-        XCTAssertEqual(Array(on.argv.suffix(2)), ["--type", "people-search"])
+        let any = screen.build(values(["limit": "20", "type": "people-search"], ["kindEnabled": false]), Facts())
+        XCTAssertFalse(any.argv.contains("--type"), "“Any kind of company” is the default: every kind, no --type")
+        let only = screen.build(values(["limit": "20", "type": "people-search"], ["kindEnabled": true]), Facts())
+        XCTAssertEqual(Array(only.argv.suffix(2)), ["--type", "people-search"])
         XCTAssertNotNil(screen.check(values(["limit": "20"], ["kindEnabled": true])),
-                        "enabled with no kind picked is refused on tap")
+                        "“Only one kind of company” with no kind picked is refused on tap")
         XCTAssertNil(screen.check(values(["limit": "20"], ["kindEnabled": false])))
+    }
+
+    func test_letters_limit_is_a_stepper_from_1_to_20() {
+        XCTAssertEqual(LettersLimit.range, 1...20)
+        XCTAssertEqual(LettersLimit.clamped("20"), 20)
+        XCTAssertEqual(LettersLimit.clamped("1"), 1)
+        XCTAssertEqual(LettersLimit.clamped("0"), 1)
+        XCTAssertEqual(LettersLimit.clamped("21"), 20)
+        XCTAssertEqual(LettersLimit.clamped("many"), 20, "unparseable falls back to the field default")
+        XCTAssertEqual(LettersLimit.clamped(""), 20)
+        let screen = LetterScreens.letters
+        XCTAssertNotNil(screen.check(values(["limit": "0"], [:])))
+        XCTAssertNotNil(screen.check(values(["limit": "21"], [:])))
+        XCTAssertNotNil(screen.check(values(["limit": "many"], [:])))
+        XCTAssertNil(screen.check(values(["limit": "1"], [:])))
     }
 
     func test_kind_headers_are_humanized_codes() {
@@ -71,10 +86,18 @@ final class MappingTests: XCTestCase {
     func test_letters_next_refusal_only_on_the_count_page() {
         XCTAssertEqual(LettersValidation.nextRefusal(page: .count,
                                                      text: ["limit": "many"], toggles: [:]),
-                       "How many letters must be a whole number.")
+                       "How many letters must be between 1 and 20.")
+        XCTAssertEqual(LettersValidation.nextRefusal(page: .count,
+                                                     text: ["limit": "0"], toggles: [:]),
+                       "How many letters must be between 1 and 20.")
+        XCTAssertEqual(LettersValidation.nextRefusal(page: .count,
+                                                     text: ["limit": "21"], toggles: [:]),
+                       "How many letters must be between 1 and 20.")
         XCTAssertEqual(LettersValidation.nextRefusal(page: .count,
                                                      text: ["limit": "20"], toggles: ["kindEnabled": true]),
-                       "Pick a kind, or turn the kind filter off.")
+                       "Pick a kind, or choose “Any kind of company”.")
+        XCTAssertNil(LettersValidation.nextRefusal(page: .count,
+                                                   text: ["limit": "20"], toggles: ["kindEnabled": false]))
         XCTAssertNil(LettersValidation.nextRefusal(page: .filters,
                                                    text: ["limit": "many"], toggles: ["kindEnabled": true]))
     }

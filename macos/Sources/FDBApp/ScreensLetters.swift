@@ -42,8 +42,12 @@ enum LetterScreens {
             return Run(argv: argv, stdin: Run.lines(answers))
         },
         check: { v in
-            if Int(v.v("limit")) == nil { return "The limit must be a whole number." }
-            if v.on("kindEnabled") && v.v("type").isEmpty { return "Pick a kind, or turn the kind filter off." }
+            guard let limit = Int(v.v("limit")), LettersLimit.range.contains(limit) else {
+                return "How many letters must be between 1 and 20."
+            }
+            if v.on("kindEnabled") && v.v("type").isEmpty {
+                return "Pick a kind, or choose “Any kind of company”."
+            }
             if v.on("myNumber") && v.v("myPhone").isEmpty { return "Give your number, or turn the phone option off." }
             return nil
         })
