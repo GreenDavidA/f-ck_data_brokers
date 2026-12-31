@@ -89,12 +89,12 @@ enum BrokerKinds {
                                     "location", "work-contacts", "risk", "health", "platform",
                                     "phone-company", "other", "unsorted"]
     static let labels: [String: String] = [
-        "people-search": "people-search — look people up by name, phone or address",
+        "people-search": "people-search — look people up by name, phone number or address",
         "public-records": "public-records — publish court, arrest or property records",
-        "marketing": "marketing — sell lists, leads or audiences for mail, email and phone marketing",
+        "marketing": "marketing — sell consumer lists, leads or audiences for mail, email and phone marketing",
         "advertising": "advertising — online advertising and measurement, mostly by cookie or device",
         "location": "location — sell where phones and people go",
-        "work-contacts": "work-contacts — sell contact details of people at work",
+        "work-contacts": "work-contacts — sell the contact details of people at work",
         "risk": "risk — identity checks, fraud, credit, background and debt tracing",
         "health": "health — sell data about patients, health or care professionals",
         "platform": "platform — social media, shops and big tech you may have an account with",

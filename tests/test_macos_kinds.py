@@ -21,10 +21,23 @@ def embedded():
     return re.findall(r'"([^"]*)"', text[start:end])
 
 
+def embedded_labels():
+    text = FORM_SWIFT.read_text(encoding='utf-8')
+    start = text.index('static let labels')
+    end = text.index('\n    ]', start)
+    return dict(re.findall(r'"([a-z-]+)": "[a-z-]+ — ([^"]+)"', text[start:end]))
+
+
 class BrokerKindsTests(unittest.TestCase):
     def test_kind_options_match_kinds_types(self):
         self.assertEqual(embedded(), [''] + list(kinds.TYPES),
                          'BrokerKinds.options does not match kinds.TYPES')
+
+    def test_kind_descriptions_match_kinds_types(self):
+        # The descriptions are kinds.TYPES verbatim: a shortened paraphrase
+        # in the app drifts from the words the CLI prints for `types`.
+        self.assertEqual(embedded_labels(), kinds.TYPES,
+                         'BrokerKinds.labels descriptions do not match kinds.TYPES')
 
 
 if __name__ == '__main__':
