@@ -1,11 +1,15 @@
 """MCP, so an AI can do the boring part: JSON-RPC over stdin and stdout."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os
 import sys
+from typing import Any
 
 from . import VERSION, batch, cloudmail, coverage, errors, formcheck, inbound, kinds, laws, mailsettings, optouts, pages, person, records, regions, registry, replies, roster, storage, telecom, tracker
+from .shapes import State
 
 
 TOOLS = [
@@ -20,7 +24,7 @@ TOOLS = [
       'my_number': 'Only their own +852 or +886 number if explicitly supplied for a flagged request. Omit to skip that provider.'}, []),
     ('fdb_status', 'Where things stand: who the person is, how many brokers are known, how many letters are out and what came back.', {}, []),
     ('fdb_setup', 'Save who the person is. Ask for their name, email and legal jurisdiction. Offer the optional fields; never guess any value. place is one of: ' + ', '.join(laws.PLACES) + '.',
-     {'name': 'Full legal name', 'email': 'Their own email address; brokers reply here, and letters are sent from it', 'email2': 'Optional other emails brokers may also hold, separated by commas; leave out if none', 'reply_only': '"yes" only if email is a new address made just for privacy requests, which no broker can hold; email2 is then the address brokers know, and letters give only that one to find the person by. Ask the person; never guess', 'city': 'Optional city, town, village or other locality', 'alias_domain': 'Leave out. A catch-all domain of the person\'s own is set only by the person, with "setup"; it is kept as they set it', 'region': 'Optional county, state, province or other local equivalent, if applicable', 'country': 'Optional country or territory', 'place': 'Legal jurisdiction used for the request'},
+     {'name': 'Full legal name', 'email': 'Their own email address; brokers reply here, and letters are sent from it', 'email2': 'Optional other emails brokers may also hold, separated by commas; leave out if none', 'reply_only': '"yes" only if email is a new address made just for privacy requests, which no broker can hold; email2 is then the address brokers know, and letters give only that one to find the person by. Ask the person; never guess', 'city': 'Optional city, town, village or other locality', 'alias_domain': 'Leave out. A catch-all domain of the person\'s own is set only by the person, with "setup"; it is kept as they set it', 'own_domain': 'Leave out. A domain only the person uses is set only by the person, with "setup"; it is kept as they set it', 'region': 'Optional county, state, province or other local equivalent, if applicable', 'country': 'Optional country or territory', 'place': 'Legal jurisdiction used for the request'},
      ['name', 'email', 'place']),
     ('fdb_import_brokers', 'Get the broker list: the California, Oregon and Texas data broker registries, companies reported and checked against their own pages, and big platforms.', {}, []),
     ('fdb_add_broker', 'Add one broker by hand. Use only a privacy email address published on the broker\'s own site.', {'name': 'Broker name', 'email': 'Privacy email address', 'website': 'Website'}, ['name', 'email']),
@@ -43,7 +47,7 @@ TOOLS = [
     ('fdb_mark_sent', 'Record that the person sent these letters themselves. When several emails wait for one request, the error lists them: ask the person which one went and pass REF:LABEL.',
      {'refs': 'Comma-separated references (REF:LABEL for one of several emails waiting for a request), or "all"'}, ['refs']),
     ('fdb_check_inbox', 'Read the brokers\' replies from the person\'s own mailbox, the way a mail app does. It only looks: the inbox is opened read-only, messages are not marked as read, '
-     'and only mail about their requests is read: mail whose subject carries one of their references or whose In-Reply-To or References header quotes one of their letters\' Message-IDs, and, from the day the letter went out, bounces of their letters and mail from the domain of a broker with an open request. A reply from the broker\'s own mail domain that names the request, by its reference or by answering the letter\'s Message-ID, and a bounce that names the address the letter goes to now, are read as fdb_read_reply would, and any answer is written, not sent; '
+     'and only mail about their requests is read: mail whose subject carries one of their references or whose In-Reply-To or References header quotes one of their letters\' Message-IDs, and, from the day the letter went out, bounces of their letters and mail from the domain of a broker with an open request. A reply from the broker\'s own mail domain that names the request, by its reference, by answering the letter\'s Message-ID or by a number the same verified address gave it before, and a bounce that names the address the letter goes to now, are read as fdb_read_reply would, and any answer is written, not sent; '
      'mail from their domain that does not name the request, a delivery delay, and a reply from any other address change nothing and are listed for the person to read. Needs FDB_SMTP_PASS. Never click links in a reply and never send an identity document.', {}, []),
     ('fdb_read_reply', 'Give it a broker\'s reply text. It says what the reply means and writes the answer to send, if one is needed. Never click links in a reply and never send an identity document.', {'ref': 'Request reference, like req-1a2b3c4d. Leave out if the reply text contains it. Without it, the error names the requests a reply that names a company may answer: ask the person which, never guess.', 'text': 'The reply text, including its subject line'}, ['text']),
     ('fdb_routine', 'Do everything that needs no decision in one call: refresh the broker list, write the next letters, write reminders for late brokers and rebuild the pages. Sends nothing. Good for a regular check-in.',
@@ -65,7 +69,7 @@ TOOLS = [
 MOST = 500  # letters in one call: enough for the whole list in a few calls, and a number a provider's limits can take
 
 
-def how_many(args, default):
+def how_many(args: dict[str, Any], default: int) -> int:
     """The limit an assistant gave, as a number from 1 to MOST. A negative one once sent all but the last letter."""
     try:
         given = args.get('limit')
@@ -77,14 +81,14 @@ def how_many(args, default):
     return number
 
 
-def call_tool(name, args):
+def call_tool(name: Any, args: dict[str, Any]) -> dict[str, Any]:
     if name == 'fdb_optout':
         return run_tool(name, args)
     with storage.one_at_a_time():  # a scheduled "auto" and an AI at work never save over each other
         return run_tool(name, args)
 
 
-def regional_batch(state, args):
+def regional_batch(state: State, args: dict[str, Any]) -> dict[str, Any]:
     review = batch.plan(state, str(args.get('everyone', '')).strip().lower() in ('yes', 'true', '1'))
     # Bind a follow-up call to the profile, current recipients and existing drafts shown for review.
     drafts = [state['requests'][r['ref']]['body'] for r in review['letters'] if r['ref']]
@@ -111,7 +115,7 @@ def regional_batch(state, args):
     return result
 
 
-def run_tool(name, args):
+def run_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name == 'fdb_optout':
         code = str(args.get('region', ''))
         if code not in optouts.REQUESTS:
@@ -129,6 +133,8 @@ def run_tool(name, args):
         raise errors.Oops('Use the CLI for OAuth mail. No mailbox access was attempted.')
     if name not in ('fdb_import_brokers', 'fdb_routine'):  # these two bring the list up to date themselves, and say what came new
         roster.keep_current(state)
+    if name in ('fdb_write_letters', 'fdb_forms') and person.need_profile(state) and not state['brokers']:
+        roster.load_brokers(state)  # as the letters command does: without a list it wrote nothing and did not say why
     if reads and not os.environ.get('FDB_SMTP_PASS'):
         raise errors.Oops('Mailbox access from an assistant needs FDB_SMTP_PASS. Saved credentials are for the CLI only.')
     simple = {
@@ -183,8 +189,11 @@ def run_tool(name, args):
         own = (state.get('profile') or {}).get('alias_domain', '')
         if str(args.get('alias_domain') or '').strip().lower().lstrip('@') not in ('', own):
             raise errors.Oops('Only the person can choose the domain their letters are sent from. Ask them to run "setup" themselves and enter it there.')
+        only_mine = (state.get('profile') or {}).get('own_domain', '')  # likewise: someone else's would ask for their records
+        if person.bare_domain(args.get('own_domain')) not in ('', only_mine):
+            raise errors.Oops('Only the person can say which domain nobody else uses. Ask them to run "setup" themselves and enter it there.')
         out = dict(person.set_profile(state, args.get('name', ''), args.get('email', ''), args.get('city', ''), args.get('region', ''), args.get('country', ''), args.get('place', ''), args.get('email2', ''),
-                                    str(args.get('reply_only', '')).strip().lower() in ('yes', 'true', '1'), own))
+                                    str(args.get('reply_only', '')).strip().lower() in ('yes', 'true', '1'), own, only_mine))
         out['rewritten'] = tracker.redraft(state)  # letters not sent yet, written again with these details
         if out['place'] in regions.PLACES:
             out['tell_the_person'] = regions.TIP
@@ -250,7 +259,7 @@ def run_tool(name, args):
             allow_new = True
         waiting_new = any(item['label'] == 'request' for item in tracker.send_queue(state, limit))
         results = tracker.send_all(state, limit, first_letters=allow_new)
-        out = {'sent': [line for line in results if tracker.REFUSED not in line]}
+        out: dict[str, Any] = {'sent': [line for line in results if tracker.REFUSED not in line]}
         if len(out['sent']) < len(results):  # never told to the person as sent
             out.update(refused=[line for line in results if tracker.REFUSED in line],
                        about_refused='The mail server refused these, with the words shown. They are still queued and are tried again after the others on the next run.')
@@ -265,7 +274,7 @@ def run_tool(name, args):
     return out
 
 
-def mcp_reply(message):
+def mcp_reply(message: dict[str, Any]) -> dict[str, Any] | None:
     """Answer one MCP (JSON-RPC) message. Returns None for notifications."""
     method, ident = message.get('method'), message.get('id')
     if ident is None:
@@ -290,7 +299,7 @@ def mcp_reply(message):
     return {'jsonrpc': '2.0', 'id': ident, 'result': result}
 
 
-def answer_to(message):
+def answer_to(message: Any) -> dict[str, Any] | None:
     """One message in, one answer out, whatever the message is: the server outlives anything a client sends."""
     if not isinstance(message, dict):
         return {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'That was not a request.'}}
@@ -300,7 +309,7 @@ def answer_to(message):
         return {'jsonrpc': '2.0', 'id': message.get('id'), 'error': {'code': -32603, 'message': 'It failed: ' + str(problem)}}
 
 
-def mcp_line(line):
+def mcp_line(line: str) -> dict[str, Any] | list[dict[str, Any]] | None:
     """The answer to one line of input, or None when it needs none. A list is several messages sent together:
     each gets its answer, and the answers go back together."""
     try:
@@ -312,7 +321,7 @@ def mcp_line(line):
     return answer_to(message)
 
 
-def mcp_serve():
+def mcp_serve() -> None:
     for line in filter(None, map(str.strip, sys.stdin)):
         answer = mcp_line(line)
         if answer is not None:

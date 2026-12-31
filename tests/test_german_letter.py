@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from unittest import mock
 
-from fuck_data_brokers import cli, person, registry, replies, roster, storage, templates, tracker
+from fuck_data_brokers import cli, commands, errors, person, registry, replies, roster, storage, templates, tracker
 
 from .support import FdbCase
 
@@ -37,13 +37,13 @@ class GermanLetterTests(FdbCase):
         return {r['broker']: r for r in self.state['requests'].values()}
 
     def test_the_letter_is_the_reviewed_text_word_for_word(self):
-        self.live_in('eu', email2='a@example.org, b@example.net', reply_only=True)
+        self.live_in('eu', email2='a@example.org, b@example.net', reply_only=True, own_domain='example.net')
         self.state['profile']['language'] = 'de'
         subject, body = templates.first_letter(self.state['profile'], self.state['brokers']['more-adressen'], 'gdpr', 'req-1a2b3c4d')
         text = REVIEWED.read_text(encoding='utf-8')
         title, rest = text.split('## Betreff\n\n')[1].split('\n\n## Schreiben\n\n')
         expected = rest.split('\n\n## Hinweise')[0]
-        for blank, value in (('[Optional bei einer gesonderten Antwortadresse] ', ''), ('[Name]', 'Avery Exampleton'), ('[E-Mail-Adresse]', 'a@example.org'),
+        for blank, value in (('[Optional bei einer gesonderten Antwortadresse] ', ''), ('[Optional bei einer eigenen Domain] ', ''), ('[Domain]', 'example.net'), ('[Name]', 'Avery Exampleton'), ('[E-Mail-Adresse]', 'a@example.org'),
                              ('[weitere Adressen, falls angegeben]', 'b@example.net'), ('[Ort und Land, falls angegeben]', 'Musterstadt'),
                              ('[Antwortadresse]', 'avery@example.com'), ('[Referenz]', 'req-1a2b3c4d')):
             self.assertIn(blank, expected)
@@ -93,6 +93,26 @@ class GermanLetterTests(FdbCase):
         subject, body = templates.first_letter(self.state['profile'], broker, 'gdpr', 'req-1a2b3c4d')
         self.assertEqual(subject, 'Datenschutzanfrage [req-1a2b3c4d]')
         self.assertTrue(body.startswith(GERMAN))
+
+    def test_choosing_the_netherlands_keeps_the_german_letter(self):
+        """The Netherlands sends the EU letter word for word, so someone who had German letters under the EU choice keeps them."""
+        self.choose('de')
+        self.assertIn(GERMAN, self.letters()['more-adressen']['body'])
+        self.live_in('netherlands')
+        self.assertEqual(self.state['profile'].get('language'), 'de')
+        tracker.redraft(self.state)
+        letters = self.letters()
+        self.assertEqual(letters['more-adressen']['law'], 'nl_gdpr')
+        self.assertIn(GERMAN, letters['more-adressen']['body'], 'still in German after the switch')
+        self.assertNotIn(GERMAN, letters['more-adresses']['body'])
+        self.choose('en')
+        self.assertNotIn('language', self.state['profile'])
+        self.choose('de')
+        self.assertEqual(self.state['profile'].get('language'), 'de')
+        self.live_in('spain')  # its letter cites the Spanish act, which the German text does not
+        with self.assertRaises(errors.Oops) as refused:
+            commands.do_language(self.state, 'de')
+        self.assertIn('the European Union, Austria, the Netherlands, Sweden or France', str(refused.exception))
 
     def test_another_law_or_a_platform_stays_in_english(self):
         broker = self.state['brokers']['more-adressen']

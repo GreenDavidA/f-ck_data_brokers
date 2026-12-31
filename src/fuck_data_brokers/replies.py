@@ -1,9 +1,14 @@
 """Reading what a broker wrote back: what the excuse means, and what to answer."""
 
+from __future__ import annotations
+
 import json
 import re
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 from . import addresses, clock, errors, formcheck, inbound, laws, outbound, person, records, regions, registry, storage, telecom, templates, tracker
+from .shapes import Broker, Profile, Request, State
 
 
 # A listing can disappear while the broker still keeps the data (issue 157).
@@ -115,7 +120,7 @@ GERMAN_WHERE = r'(?:(?:in|unter) unse?re[mn] (?:aktuell )?(?:verarbeiteten )?(?:
 NOTHING_IN_GERMAN = (
     r'^(?=.*\bkeine)'
     r'(?!.*\b(?:bitten?|benötigen|brauchen|erforderlich|(?:können|könnten|senden|schicken|teilen|nennen|geben|füllen|reichen|übermitteln|bestätigen|klicken|nutzen) sie)\b'
-    + GERMAN + r'{0,160}?(?:anschrift|adresse|geburtsdatum|ausweis|formular|identität|nachweis|angaben|informationen|nummer|link)\w*)'
+    + GERMAN + r'{0,160}?(?:anschrift|adresse|geburtsdatum|ausweis|formular|identität|nachweis|angaben|informationen|nummer|link|reisepass|vollmacht|wohnort)\w*)'
     r'(?!.*\b(?:da|weil|ohne|wenn|falls|sofern|solange|bevor)\b' + GERMAN + r'{0,160}?\b(?:(?:konnten|können|haben) wir|wir (?:konnten|können|haben))\b)'
     r'(?!.*\b(?:noch nicht|wir prüfen|prüfen wir|jedoch|allerdings|aber)\b)'
     r'(?:.*?(?:[.!?;:]|\b(?:herr|frau|damen und herren|guten tag|hallo)\b[^.!?;:,]{0,60},) )??'
@@ -125,6 +130,34 @@ NOTHING_IN_GERMAN = (
     r'(?:(?:aktiven?|personenbezogenen?|persönlichen?|passenden?|entsprechenden?|übereinstimmenden?),? |auf (?:die|ihre) (?:[uo]\. ?g\. |(?:oben |unten )?genannte )?person (?:eindeutig )?(?:zuordenbaren|bezogenen) ){0,3}'
     r'(?:datens(?:atz|ätze)|daten|eintr(?:ag|äge)|informationen) (?:' + GERMAN_YOU + '|' + GERMAN_WHERE + r'){0,2}'
     r'(?:feststellen|finden|ermitteln|festgestellt|gefunden|ermittelt|gespeichert)(?= *(?:[.!;]|$))')
+# Issue 199 has two more German answers: Adresskontor's "Zu Ihren übermittelten Daten haben wir keine Übereinstimmung
+# gefunden" (nothing matched) and Deutsche Post Direkt's "bestätigen wir den Eingang Ihres Anliegens" (a receipt). No other
+# rule reads the German around them, so a list of words to look out for always misses a demand or a refusal in other words.
+# These two are read only when every sentence of the reply is known: a greeting, a thank-you, the answer, closing words and
+# a signature in which nobody says anything more. Anything else in it, and the person reads the reply.
+GERMAN_LETTER = r'(?:e-?mail|mail|anfrage|nachricht|schreiben|anschreiben|antrag|anliegen|löschanfrage|löschantrag|löschungsantrag|datenschutzanfrage|mitteilung)'
+GERMAN_START = (
+    r'^(?:(?:re|aw|antw|antwort|wg) ?: ?){0,3}(?:(?:\[?req-[0-9a-f]{8}\]?|[\])]) ?)?(?:ihre? ' + GERMAN_LETTER + r' )?'
+    r'(?:(?:sehr geehrte[rs]?|guten (?:tag|morgen|abend)|hallo|liebe[rs]?)\b(?:(?!\b(?:ihre?[nmrs]?|sie|wir|uns|daten|nicht)\b)(?:[^.!?;:,]|(?<=\bdr)\.|(?<=\bprof)\.)){0,80}[,!] ?)?'
+    r'(?:(?:vielen|herzlichen|besten) dank für ihre?n? ' + GERMAN_LETTER + r'(?: vom \d{1,2}\. ?(?:\d{1,2}\.|[a-zä]{3,9}) ?(?:\d{2,4})?)?[.!,] )?')
+GERMAN_CLOSE = (
+    r'(?: ?(?:eine (?:löschung|auskunft)(?: ihrer daten)? (?:ist|war) (?:daher |somit |deshalb |also |demnach |damit )?nicht (?:erforderlich|notwendig|nötig|möglich)'
+    r'|(?:bei|für) (?:weiteren? )?(?:rück)?fragen stehen wir ihnen (?:gerne? |jederzeit ){0,2}zur verfügung'
+    r'|(?:falls|sollten|wenn) sie (?:noch )?(?:weitere )?(?:rück)?fragen haben,? (?:melden sie sich|wenden sie sich an uns|kontaktieren sie uns|stehen wir ihnen)(?: (?:gerne?|jederzeit|bei uns|zur verfügung)){0,3}'
+    r'|vielen dank(?: für (?:ihr verständnis|ihre (?:anfrage|nachricht|geduld)))?)[.!]){0,6}')
+GERMAN_WAIT = (
+    r'(?: ?(?:wir (?:melden|kümmern) uns (?:(?:so bald wie möglich|schnellstmöglich|umgehend|zeitnah|in kürze|innerhalb (?:von )?(?:eines monats|einem monat|der gesetzlichen frist|\d{1,2} (?:tagen|wochen))) )?(?:bei ihnen|darum)'
+    r'(?: (?:so bald wie möglich|schnellstmöglich|umgehend|zeitnah|in kürze))?|bitte (?:haben|hätten) sie (?:etwas |noch |ein wenig )*(?:geduld|verständnis)'
+    r'|wir (?:werden|bearbeiten) ihre?n? ' + GERMAN_LETTER + r'(?: (?:so bald wie möglich|schnellstmöglich|umgehend|zeitnah|in kürze))?(?: (?:bearbeiten|prüfen|beantworten))?)[.!]){0,4}')
+GERMAN_SIGNATURE = (
+    r'(?: ?(?:(?:mit )?(?:freundlichen?|besten?|vielen?|herzlichen?|schönen?) gr(?:ü|ue)(?:ß|ss)en?|mfg|vg)\b(?:(?!\?|https?://|\b(?:ihr(?:e[nmrs]?)?(?! (?:service|kunden|datenschutz|support)?-?team\b)|sie|ihnen|wir|uns|unser\w*'
+    r'|ist|sind|war|waren|wurden?|w[ie]rd|werden|bleib\w*|hat|haben|gibt|gab|erfolg\w*|liegt|liegen|muss|müssen|kann|können|soll\w*|bitte|ps|p\.s|nachtrag|hinweis|daten|anschrift|kein\w*|nicht|noch|we|you|your|our|please|is|are|was|were|has|have|will|not|no)\b).){0,1000})? ?$')
+NOTHING_MATCHED_IN_GERMAN = (
+    GERMAN_START + r'(?:zu|mit) (?:ihren|den) (?:von ihnen )?(?:(?:übermittelten|angegebenen|genannten|vorliegenden|mitgeteilten) )?(?:daten|angaben) (?:haben wir|konnten wir|wurden?|gibt es|liegt) (?:bei uns |' + GERMAN_WHERE + r')?'
+    r'keine übereinstimmung(?:en)?(?: (?:gefunden|festgestellt|ermittelt|finden|feststellen|ermitteln|vor)(?: werden)?)?(?:[.!]|$)' + GERMAN_CLOSE + GERMAN_SIGNATURE)
+RECEIPT_IN_GERMAN = (
+    GERMAN_START + r'(?:(?:hiermit|in (?:vor|oben)bezeichneter angelegenheit|gern(?:e)?) )?(?:best(?:ä|ae)tigen wir|wir best(?:ä|ae)tigen)(?: ihnen)?(?: hiermit| gerne?)? den (?:eingang|erhalt) (?:ihres|ihrer) '
+    r'(?:anliegens?|antrags?|anschreibens?|schreibens?|anfrage|nachricht|e-?mail|lösch(?:ungs)?antrags|löschanfrage|datenschutzanfrage)(?: vom \d{1,2}\. ?(?:\d{1,2}\.|[a-zä]{3,9}) ?(?:\d{2,4})?)?(?:[.!]|$)' + GERMAN_WAIT + GERMAN_CLOSE + GERMAN_SIGNATURE)
 # The letter for Türkiye goes out in Turkish (KVKK), so the answer often is Turkish too: "Kişisel verileriniz sistemlerimizden
 # silinmiştir" (deleted), "Tarafınıza ait herhangi bir kişisel veri bulunmamaktadır" (nothing held). As with German, no other
 # rule catches a demand beside it, so the whole reply is passed over, and stays unclear, when anything in TURKISH_OPEN is in it:
@@ -176,6 +209,29 @@ NOTHING_LOCATED = (
     r'|\b(?:we|i|but|and) do not have (?:these|those|your) (?:personal )?(?:details|data|information|records?) (?:in|on|within) our (?:systems?|records|databases?|files)'
     r'|\b(?:we|i) have not been able to (?:locate|find|identify)(?: or (?:locate|find|identify|verify))? any personal(?:ly identifiable)? (?:information|data) (?:associated with|relating to|about|on) you)'
     r'(?: (?:in|on|within) (?:our|its|their) (?:systems?|records|databases?|files))?(?= *(?:[.!;]|$))')
+# Issue 199: "Because [company] acts solely as a service provider with respect to this information, we are not able to act on
+# your request directly, and we have forwarded your request to the relevant organizations". It read as done, but nothing was
+# deleted. Only said outright of your request: "where we act as a service provider, we cannot act on your request" stands under
+# many receipts and deletions and is about other data, so a sentence with a condition or a part of the data in it does not
+# count, nor a reply that says your data was deleted or that you were opted out. No colon either, so each sentence is read once.
+ONLY_A_PROVIDER = (r'^(?!.*\b(?:we|i) (?:have |[\'’]ve )?(?:(?!not\b|never\b)[\w-]+,? ){0,4}?(?:deleted|erased|removed)\b)'
+                   r'(?!.*\b(?:has|have|was|were|are) (?:(?!not\b|never\b)[\w-]+ ){0,3}?(?:deleted|erased|removed|suppressed|opted out)\b)(?:.*?[.!?;:] )??'
+                   r'(?![^.!?;:]*\b(?:where|when|whenever|whether|if|unless|to the extent|in cases?|insofar|for (?:any |the |those |some |our |other )?(?:data|information|customers?|clients?)|some|certain|also|not acting|not act)\b)'
+                   r'[^.!?;:]*?\b(?:acts?|acting|operates?|operating) (?:solely|only|purely|exclusively|merely|simply) as (?:a |an |the |your |our )?(?:data |third[- ]party )?(?:service provider|processor)\b'
+                   r'[^.!?;:]{0,200}?\b(?:(?:are|is|am) (?:not able|unable) to|cannot|can ?not|can[\'’]?t) (?:directly )?'
+                   r'(?:act (?:up)?on|process|fulfil+|honou?r|complete|respond to|action) (?:your|this|the) (?:[\w-]+ ){0,2}?requests?\b')
+NOT_AFTER = ''.join(r'(?<!\b' + word + ' )' for word in ('that', 'said', 'told you', 'believe', 'think', 'sure', 'unless', 'if', 'once', 'when', 'after', 'until', 'before', 'whether', 'because', 'as'))
+# How a reply may end after an answer that closes the request: thanks or a greeting, and a signature that says nothing more.
+SIGNED_OFF = (r'(?: (?:(?:kind |best |warm )?regards|sincerely|thank you|thanks)\b(?:(?!\?|https?://|\b(?:we|you|your|our|please|is|are|was|were|has|have|had|will|can|cannot|not|no|holds?|contains?|ps|p\.s)\b).){0,1000})? ?$')
+# Issue 199: "Your privacy-related request (Request ID: ...) has been completed. To view your completed request in the privacy
+# portal, click the following link." The link only opens a request that is finished. Only when that is the whole notice: a
+# greeting, these words, the link's address and one short sign-off. Whatever else such a notice says, before or after, may be
+# the real outcome ("status: denied", "we could not verify your identity", "then press Confirm"), and the link stays to be opened.
+VIEW_COMPLETED = (r'^ ?(?:(?:subject|re): [^.!?:]{1,120} )?(?:(?:dear|hi|hello) [^.!?:]{1,80}?[,!.]? )?(?:thank you for (?:contacting us|your (?:privacy )?request)[.!] )?'
+                  r'your (?:privacy(?:-related)? |deletion |removal |erasure |data (?:deletion|privacy|erasure|removal) )?request (?:\((?:request )?id:? [\w-]{1,60}\) )?has been completed\. '
+                  r'to (?:view|see|access) your completed (?:privacy )?request(?: (?:in|on|through|via) (?:the|our|your) (?:privacy )?portal)?,? '
+                  r'(?:please )?(?:click|follow|open|use) (?:on )?(?:the|this) (?:following )?(?:link|button)(?: below)?[.:]?(?: <?https?://\S{1,500}>?)?(?: (?:view|open) (?:your |the )?request)?[.]?'
+                  r'(?: (?:(?:kind |best |warm )?regards|sincerely|thank you|thanks)(?:,? (?:(?:the|your|our) )?(?:[\w&-]+ ){0,4}(?:privacy|support|compliance|data protection)? ?(?:team|office|department))?[.!]?){0,2} ?$')
 REPLY_RULES = [
     ('bounced', r'\b(?:undeliverable|delivery (?:status notification|has failed|failed|incomplete)|could ?n[o\']t be delivered|undelivered mail returned|failed permanently|host or domain name not found|address (?:not found|couldn\'?t be found)|mailbox (?:unavailable|not found|is full)|user unknown|no such (?:user|recipient|address)|recipient address rejected|mailer-daemon)\b'),
     # A deletion they state. "Processed" and "completed" say less and are read further down, after the demands.
@@ -204,7 +260,19 @@ REPLY_RULES = [
                       r'|\bwe(?: will|[\'’]ll)? (?:need|require) (?:the|a|your) (?:link|url) (?:to|of|for) (?:your|the) (?:[\w-]+ ){0,2}?(?:profile|listing)\b'
                       r'|\bplease (?:reply|respond)(?: to this e-?mail)? with (?:the following\b[^.!?;]{0,80}?\b(?:profile |listing )(?:url|link)\b|your (?:mobile )?(?:device|advertising) (?:id|identifier)\b)'
                       # Issue 199: "please provide the information below that applies to your relationship with [company]".
-                      r'|\bplease (?:provide|send|give)(?: us)? the (?:following (?:information|details)|(?:information|details) below)\b'),
+                      r'|\bplease (?:provide|send|give)(?: us)? the (?:following (?:information|details)|(?:information|details) below)\b'
+                      # Issue 199: Analyze Corporation asks for a name, street address and previous addresses by email.
+                      # Only as what the request itself needs: "to appeal" or "if you have questions, please reply with your
+                      # name and case number" comes with an answer that is already given.
+                      r'|(?:^|[.!?;:] )(?:(?:in order )?(?:for us )?to (?:complete|process|continue|proceed|verify|fulfil+|honou?r|locate|identify|find|finish)\b[^.!?;:]{0,100}?,? )?please reply(?: to this e-?mail)? with\b(?![^.!?;]{0,140}?\b(?:reasons?|appeal|case number|if)\b)'
+                      r'[^.!?;]{0,140}?\byour (?:full )?(?:(?:first and last )?name|street address|postal address|home address|date of birth|phone number)\b'),
+    # Issue 199: Addressvitt asks for the contact point or campaign reference in Italian. The question is the whole sentence
+    # and names the detail: "se desidera, può indicarci un altro indirizzo" offers one, and "potete indicarci se avete ricevuto
+    # la nostra e-mail?" asks something else. No other rule reads Italian, so a deletion, a refusal or nothing held in the same
+    # reply, in either language, leaves it for the person.
+    ('wants_details', r'^(?!.*(?:cancellat|eliminat|rimoss|rifiutat|respint|negat[aoie]\b|non abbiamo|non risult|non possiamo (?:accogliere|cancellare|soddisfare|eliminare)|\b(?:denied|refused|rejected|declined|deleted|removed|completed|received|no records?|unable|cannot|ufficio|responsabile)\b))'
+                      r'(?:.*?[.!?;:] )??(?:pu(?:ò|o)|potrebbe|potete) (?:cortesemente |gentilmente )?indicarci (?:il |la |l[’\'] ?)(?:suo |sua |vostro |vostra )?'
+                      r'(?:recapito|indirizzo|e-?mail|numero di telefono|data di nascita|riferimento)\b[^.!?;]{0,200}\?'),
     # A deadline followed by the confirmation URL, even without the word "link" (#199, #251).
     # A URL elsewhere in the sentence may just point to a privacy policy.
     ('click_link', r'\bplease (?:confirm|verify)(?: your request)? within (?:the next )?\d{1,3} (?:minutes?|hours?|days?) *: *<?https?://'),
@@ -231,6 +299,10 @@ REPLY_RULES = [
                   # address)", and the sentence ends: not "for longer than needed", "other than ..." or "in our marketing database".
                   r'|\b(?:do|does) not (?:currently )?(?:have|hold|store|possess) any (?:personal )?(?:data|information|records?) (?:matching|associated with|relating to|concerning|about) (?:you|the (?:identifiers|details|information|name|e-?mail address(?:es)?) you (?:provided|gave|sent|supplied))'
                   r'(?: (?:in|on|within) (?:our|its|their) (?:systems?|records|databases?|files)| under (?:these|those|the (?:provided|given)) (?:identifiers|details))?(?: \([^().!?]{1,40}\))?(?= *(?:[.!?;]|$))'
+                  # Issue 199: DecisionLinks' "we do not hold any personal data associated with this individual". Said of a third
+                  # person, so who holds nothing has to be them: "your letter does not have any information about the individual".
+                  r'|(?<!\bwhen )(?<!\bonce )(?<!\buntil )\b(?:we|our (?:systems?|records|databases?|files)) (?:do|does) not (?:currently )?(?:have|hold|store|possess) any (?:personal )?(?:data|information|records?) (?:matching|associated with|relating to|concerning|about) (?:this|the) (?:individual|person|consumer|data subject)'
+                  r'(?: (?:in|on|within) (?:our|its|their) (?:systems?|records|databases?|files))?(?= *(?:[.!?;]|$))'
                   # "We do not hold any of your data", and "the information mentioned in your message cannot be found in our database".
                   # What cannot be found is what you gave them, and the sentence ends there: "information about your request cannot be
                   # found" is about the letter, and "... in our database, so we cannot verify you" goes on to say something else.
@@ -287,6 +359,9 @@ REPLY_RULES = [
     # was read. Read here for the same reason as "honored", so a demand or a reply that nothing is held comes first.
     ('done', r'\b(?:has|have) (?:now |since |already )?been (?:processed|completed)\b'
              r'|\b(?:we have|we\'ve) (?:now |since |already )?(?:completed|processed)\b'
+             # Issue 199: "We completed your deletion request." Not what somebody says ("you state that we completed"), nor
+             # what is still to come ("once we completed"), nor with something kept, refused or still to come after it.
+             r'|' + NOT_AFTER + r'\bwe completed your (?:data |privacy )?(?:deletion|removal|erasure) request(?= *(?:[.!]|$))(?!.{0,600}?\b(?:remains?|retain\w*|kept|keep|stays?|still|denied|declined|rejected|refused|exempt\w*|except|however|unfortunately|form|(?:could|did|do|does|was|were|is|are) ?n[o\'’]t|unable|can(?:not|[\'’]t| not)(?! act on information we hold only)|closed|will|up to|online)\b)'
              r'|\bsuccessfully processed\b|\brequest (?:is|has been) complete'),
     ('done', MARKED_COMPLETE),
     # Issue 173: "you have reached the incorrect email address ... removal requests should be directed to privacy.compliance@...".
@@ -326,6 +401,7 @@ REPLY_RULES = [
     # privacy@...". The link stands between the two halves, and its dots end no sentence.
     ('use_form', r'\bplease click here\b[^!?]{0,400}?\bto (?:fill (?:out|in)|complete|submit) (?:a|the|our) (?:[\w-]+ ){0,3}?(?:request|privacy|deletion|removal|erasure|opt[- ]?out) form\b'
                  r'|\brequests? (?:cannot|can ?not|can[\'’]?t) be (?:made|submitted) (?:through|via|by|at) (?:e-?mail\b|this (?:e-?mail|address|mailbox|inbox)\b|[\w.+-]{1,64}@)'),
+    ('refused', ONLY_A_PROVIDER),
     ('refused', r'\b(?:unable to (?:process|verify|honou?r|complete|fulfil)|cannot (?:process|verify|honou?r|complete|fulfil)|can\'?t (?:process|verify)|(?:is|has been|are) (?:denied|declined|rejected)|we (?:deny|decline)|we (?:reject|refuse) (?:your|the|this|that|such|any|all)(?: [\w\'-]+){0,3}? (?:requests?|submissions?|inquir(?:y|ies)|enquir(?:y|ies)|applications?|demands?)\b|we(?: are|[\'’]re) (?:denying|declining|rejecting|refusing)(?: (?:your|the|this|that|such|any|all))?(?: [\w\'-]+){0,3}? (?:requests?|submissions?|inquir(?:y|ies)|enquir(?:y|ies)|applications?|demands?)\b|not (?:subject to|covered by|applicable)|does not apply|exempt|(?:only|solely) (?:to|for) residents|will not be (?:taking action|acting) on|(?:have|has|had|was|were) (?:now )?(?:been )?(?:closed|cancell?ed)\b[^.!?;]{0,40}?\bwithout (?:taking|having taken) (?:any )?action)\b|\b(?:have|has) not (?:been )?(?:deleted|removed|erased|processed)\b|\bcannot be (?:deleted|removed|erased|processed|completed|honou?red)\b'
                 # A refusal said outright read as a receipt or as unclear: "your request has been refused", "we have declined
                 # your request", "Example declines your request", "our formal refusal of your deletion request". Only the broker
@@ -342,8 +418,20 @@ REPLY_RULES = [
     # The person has a step left, unlike "we will verify your identity using the form you sent".
     ('use_form', r'\b(?:please|you (?:can|must|need to|have to)) (?:verify|confirm) your identity '
                  r'(?:by (?:filling (?:out|in)|completing|submitting)|at|through|via|using) (?:a |the |our |this )?(?:privacy |verification )?(?:form|portal)\b'),
+    # Issue 199: Blueprint Audiences' "audience data contains no names, email addresses, or other contact details" and
+    # "no means of verifying that any audience record relates to the individual(s) identified in your request". Data
+    # with nothing that points to a person is no record they can find. Both have to be there: "we have no means of
+    # verifying that a record relates to you" alone says they hold records. What else such a company holds can be said in
+    # many ways, so these two sentences have to be all there is, with a greeting, a thank-you and a signature.
+    ('no_record', r'^(?:re: ?){0,3}(?:(?:\[?req-[0-9a-f]{8}\]?|[\])]) ?)?(?:(?:dear|hello|hi)\b[^.!?;:,]{0,80}[,!] ?)?(?:thank you for (?:your (?:request|e-?mail|message|inquiry)|contacting (?:us|[\w\'’& -]{2,60}))[.!] )?'
+                  r'(?:(?!we\b|has\b|have\b|holds?\b|your\b|not\b)[\w\'’&-]+ ){1,6}?audience data contains no names,? e-?mail addresses?,? (?:or )?(?:any )?other contact details(?:,? and (?:nothing in a request is|requests are not|your request is not) matched against it)?[.!] '
+                  r'(?:for (?:that|this) reason, )?(?:(?!not\b|if\b|unless\b|until\b)[\w\'’&-]+ ){1,6}?(?:has|have) no means of (?:verifying|identifying|confirming) that any (?:[\w-]+ ){0,2}?record relates to (?:you|the individual(?:\(s\)|s)?(?: identified in your request)?)'
+                  r'(?:,? and cannot (?:give access to|access|delete|correct)(?:(?:, |,? or )(?:give access to|access|delete|correct)){0,3},? (?:your|their|the) (?:audience )?data)?(?:[.!]|$)'
+                  + SIGNED_OFF),
+    ('no_record', NOTHING_MATCHED_IN_GERMAN),
     ('received', r'^(?:just )?confirming that we got your (?:privacy |deletion )?request\b'
                  r'|\byour (?:privacy |deletion )?requests? will be reviewed and processed separately\b'),
+    ('received', RECEIPT_IN_GERMAN),
     ('received', r'\b(?:received|receipt of|acknowledge|thank you for (?:contacting|your)|ticket|case (?:number|id)|(?:will|\'ll) (?:respond|review|process|get back|delete|remove|erase)|will be (?:deleted|removed|erased|suppressed|processed|completed)|(?:aim|try|strive) to (?:respond|reply|get back)|request has been (?:successfully )?(?:submitted|logged|created))\b'
                  r'|\b(?:not (?:been )?(?:completed|processed|finished) yet|(?:stays?|remains?) open|on file|in progress|pending|under review|being (?:processed|reviewed)|will (?:email|contact|notify|update|reach out to) you|will be in touch)\b'),
     # Issue 199: a help desk's agent wrote "Thank you for submitting! We will begin this process and let you know as soon as
@@ -613,11 +701,18 @@ AGENT_ONLY = (r'\b(?:if|when|where) (?:you|the request|this request|a request|su
 # "There is no data available for deletion" beside "to ensure your data remains deleted" says nothing was there to delete.
 NOTHING_TO_DELETE = r'\bthere is no (?:personal )?(?:data|information) available (?:for deletion|to delete)\b'
 SET_ASIDE = {'wants_id': AGENT_ONLY, 'done': NOT_SAID + '|' + NOT_YET + '|' + NOTHING_FOUND + '|' + PROMISED + '|' + ONLY_IF_HELD + '|' + WILL_TELL + '|' + CHECK_LATER, 'wants_details': IF_WE_NEED, 'refused': NOT_YET + '|' + STILL_OPEN,
-             'no_record': NO_RECORD_OF_US, 'use_form': NEXT_TIME + '|' + POLICY_POINTER + '|' + QUESTION_POINTER + '|' + MORE_DETAILS_OPTION, 'click_link': UNSUBSCRIBE_OPTION + '|' + OTHER_EMAIL_OPTION + '|' + LINK_AFTER_FORM}
+             'no_record': NO_RECORD_OF_US, 'use_form': NEXT_TIME + '|' + POLICY_POINTER + '|' + QUESTION_POINTER + '|' + MORE_DETAILS_OPTION, 'click_link': UNSUBSCRIBE_OPTION + '|' + OTHER_EMAIL_OPTION + '|' + LINK_AFTER_FORM + '|' + VIEW_COMPLETED}
 SET_ASIDE['suppressed'] = SET_ASIDE['done'] + r'|\bwhether\b[^.!?;]*'
 # What rules a reading out wherever it is said in the reply. Both close a request, and a wrong close costs far more than a
 # reply left for you to read, so either one gives way to a denial or a hedge anywhere in it.
-NOT_IF = {'done': DENIED + '|' + HEDGED + '|' + NOTHING_TO_DELETE, 'no_record': HEDGED + '|' + SEARCH_CONTINUES,
+# Issue 199: AcreMaps honours "requests ... received from residents of these states". "Received" is not a receipt there. Whether
+# it refuses depends on where the person lives, so the person reads it.
+ONLY_RESIDENTS = r'\brequests?\b[^.!?;]{0,120}?\b(?:received |submitted |made )?(?:from|by) (?:[\w-]+ )?residents of (?:these|those|the (?:following|above|listed)|certain) states\b'
+# Issue 199: "Please complete our privacy request form using the link below and provide your full street address". The form is
+# where the address goes, so the reply asks for the form and not for an answer with the address in it.
+FORM_ASKS = (r'(?:^|(?<=[.!?;:] ))please (?:complete|fill (?:in|out)|submit) (?:our|the) (?:[\w-]+ ){0,3}?(?:request|opt[- ]?out|deletion|removal) form '
+             r'(?:using|via|through|at) (?:the|this) (?:following )?(?:link|page)(?: below)? and (?:provide|include|enter|give) your\b')
+NOT_IF = {'received': ONLY_RESIDENTS, 'wants_details': FORM_ASKS, 'done': DENIED + '|' + HEDGED + '|' + NOTHING_TO_DELETE + '|' + ONLY_A_PROVIDER, 'no_record': HEDGED + '|' + SEARCH_CONTINUES,
           'suppressed': DENIED + '|' + HEDGED + r'|' + STILL_OPEN_WORDS
                         + r'|\b(?:unsuccessful|failed|not (?:yet )?(?:been )?(?:blocked|opted out|successful))\b'
                         + r'|' + SUPPRESSION + r'(?: of [^.!?;]{0,120}?)? *(?:\?|(?:only )?(?:if|once|when|after|unless)\b)'}
@@ -641,7 +736,7 @@ NONE_REFUSED = (r'\b(?:no (?:part|portion|aspect|element)|nothing|none|not (?:on
 NONE_REFUSED = '(?:' + NONE_REFUSED + r')[^.!?;]{0,200}'
 
 
-def set_aside(kind, flat):
+def set_aside(kind: str, flat: str) -> str:
     """The reply without the words set aside for a rule. For "refused" it gives exactly what
     re.sub(SET_ASIDE['refused'], ' ', flat) gives, in time that grows with the length of the reply and not with its
     square: that pattern looks ahead to the end of the sentence from every letter, so a long reply with no full stops
@@ -688,27 +783,43 @@ EVERYDAY_WORDS = set('''a an the and or but of to in on at for from by with as i
     data information personal details record records account file your's received receive receipt contact contacted contacting
     about regarding concerning further additional any all some more other time now today soon here there so if when which
     who what process processed processing review reviewed handle handled'''.split())
-LEARNED = json.loads((storage.DATA / 'learned.json').read_text(encoding='utf-8')) if (storage.DATA / 'learned.json').exists() else []
+LEARNED: list[list[str]] = json.loads((storage.DATA / 'learned.json').read_text(encoding='utf-8')) if (storage.DATA / 'learned.json').exists() else []
 
 
-def teach(state, kind, phrase):
-    phrase = ' '.join(str(phrase).lower().split())
+def not_a_rule(kind: str, phrase: str) -> str:
+    """Why these words cannot be taught as a rule for this meaning, or nothing where they can."""
     if kind not in MEANING or kind == 'unclear':
-        raise errors.Oops('What it meant must be one of: ' + ', '.join(k for k in MEANING if k != 'unclear') + '.')
+        return 'What it meant must be one of: ' + ', '.join(k for k in MEANING if k != 'unclear') + '.'
     if not 2 <= len(phrase.split()) <= 12:
-        raise errors.Oops('Give 2 to 12 words from the reply; that was ' + str(len(phrase.split())) + '. A short piece that carries the meaning is enough.')
+        return 'Give 2 to 12 words from the reply; that was ' + str(len(phrase.split())) + '. A short piece that carries the meaning is enough.'
     if re.search(r'[\d@/]', phrase):
-        raise errors.Oops('Leave out numbers, addresses and links: a rule is meant to be shared, so it carries nothing about anyone.')
+        return 'Leave out numbers, addresses and links: a rule is meant to be shared, so it carries nothing about anyone.'
     if (kind in SETTLED or kind == 'suppressed') and set(re.findall(r"[\w'’]+", phrase)) <= EVERYDAY_WORDS:
         # "your request" taught as done would close every request whose next reply says "we received your request".
-        raise errors.Oops('"' + phrase + '" is in almost every reply, so as a rule that closes a request it would close requests that are still open. '
-                          'Give the words that say it is ' + {'done': 'deleted', 'suppressed': 'suppressed', 'no_record': 'not held'}[kind] + '.')
+        return ('"' + phrase + '" is in almost every reply, so as a rule that closes a request it would close requests that are still open. '
+                'Give the words that say it is ' + {'done': 'deleted', 'suppressed': 'suppressed', 'no_record': 'not held'}[kind] + '.')
+    return ''
+
+
+def teach(state: State, kind: str, phrase: str) -> dict[str, Any]:
+    phrase = ' '.join(addresses.printable(phrase).lower().split())  # a rule is printed and passed on, so it is kept as words safe to show
+    if not_a_rule(kind, phrase):
+        raise errors.Oops(not_a_rule(kind, phrase))
     state['learned'] = [rule for rule in state.get('learned', []) if rule[1] != phrase] + [[kind, phrase]]
     return {'rules_you_taught': len(state['learned']), 'share': share(state)}
 
 
-def share(state):  # what you taught it, with nothing about you in it; post it as an issue and every copy learns it
-    return [kind + ': ' + phrase for kind, phrase in state.get('learned', [])]
+def as_taught(kind: str, phrase: str) -> str:
+    """A rule saved before its words were kept without those characters, as teach() keeps it now. Where little is left of
+    it without them (nothing, one word, or words in almost every reply), teach() would refuse it: it stays as it was
+    saved, and reads no reply, because one read without them would close or move requests it was never taught for."""
+    words = ' '.join(addresses.printable(phrase).split())
+    return phrase if words != phrase and not_a_rule(kind, words) else words
+
+
+def share(state: State) -> list[str]:  # what you taught it, with nothing about you in it; post it as an issue and every copy learns it
+    # A rule taught before its words were kept that way is shown without what they held; as_taught() says how it is read.
+    return [' '.join(addresses.printable(kind + ': ' + phrase).split()) for kind, phrase in state.get('learned', [])]
 
 
 # What is read of one reply from a mailbox or a paste. A broker's answer is a page or two; a rule that looks ahead through
@@ -716,7 +827,7 @@ def share(state):  # what you taught it, with nothing about you in it; post it a
 READ_LIMIT = 100000
 
 
-def short_answer(text, letter, company):
+def short_answer(text: str, letter: str, company: str) -> str | None:
     """Two brief replies from issue 199. A question, condition or promise alongside them leaves the request open."""
     if not (letter or company):
         return
@@ -740,8 +851,10 @@ def short_answer(text, letter, company):
                 return 'no_record'
 
 
-def classify(text, learned=(), automatic=False, *, letter='', company=''):
-    flat = re.sub(NOT_ASKED, ' ', re.sub(NOT_NEEDED, ' ', ' '.join(str(text).lower().split())))
+def classify(text: str, learned: Sequence[Sequence[str]] = (), automatic: bool = False, *, letter: str = '', company: str = '') -> str:
+    # A reply is read as it is shown, without a control character or a mark that turns letters around: a rule is taught
+    # from the words on the screen, and it has to find them here.
+    flat = re.sub(NOT_ASKED, ' ', re.sub(NOT_NEEDED, ' ', ' '.join(addresses.printable(text).lower().split())))
     said = {}
 
     def words_for(kind):  # the reply as a rule for this meaning reads it, or None where something in it rules the meaning out
@@ -752,6 +865,8 @@ def classify(text, learned=(), automatic=False, *, letter='', company=''):
     def built_in():
         fallback = 'unclear'
         for kind, pattern in REPLY_RULES:
+            if kind == 'received' and words_for(kind) is None and re.search(pattern, flat):
+                break  # not a receipt after all, and still a reply that settles nothing: the rules after this one count on that
             if words_for(kind) is not None and re.search(pattern, words_for(kind)):
                 if pattern is MARKED_COMPLETE and any(other in HOLDS_OPEN and words_for(other) is not None and re.search(asks, words_for(other)) for other, asks in REPLY_RULES):
                     continue
@@ -776,6 +891,8 @@ def classify(text, learned=(), automatic=False, *, letter='', company=''):
     def receipts_last(rules):
         return sorted(rules, key=lambda rule: rule[0] == 'received')
     for kind, phrase in [*receipts_last(reversed(learned)), *receipts_last(LEARNED)]:
+        if isinstance(phrase, str) and not phrase.isprintable():
+            phrase = as_taught(kind, phrase)  # a rule taught before its words were kept without those characters
         if kind in MEANING and phrase in (words_for(kind) or ''):
             if (kind in SETTLED or kind == 'suppressed') and built_in() in HOLDS_OPEN:
                 return built_in()
@@ -799,7 +916,7 @@ THEIR_LABEL = r'\b(?:ticket|case|request|reference|ref|incident|inquiry|enquiry|
 THEIR_STAMP = r'#([A-Za-z]{2,8}-\d{3,})\b|\b((?:DSAR|DSR|REQ|CASE|TKT|INC)-\d{4,})\b'
 
 
-def their_ref(text, ours=''):
+def their_ref(text: str, ours: str = '') -> str:
     """The first number a broker's reply gives its request, in its own spelling; '' if none. `ours` is the reply as the
     rules read it, with every sentence of our own letters taken out: a number only in what we wrote is not theirs."""
     for match in re.finditer(THEIR_LABEL + '|' + THEIR_STAMP, str(text), re.I):
@@ -810,7 +927,7 @@ def their_ref(text, ours=''):
     return ''
 
 
-def find_ref(state, text):
+def find_ref(state: State, text: str) -> str:
     """Replies quote the subject line, and the subject line carries the reference."""
     for ref in re.findall(r'req-[0-9a-f]{8}', str(text).lower()):
         if ref in state['requests']:
@@ -818,7 +935,7 @@ def find_ref(state, text):
     return ''
 
 
-def maybe_refs(state, text, most=9):
+def maybe_refs(state: State, text: str, most: int = 9) -> list[str]:
     """Requests a reply with no reference could answer (issue 115). Brokers rewrite subject lines, and the reference goes
     with them; what stays is the broker: its mail domain on a pasted From line or in a signature, or its name in the letter
     it quotes. A mail provider's domain says nothing, and a name counts only as whole words, without its legal form.
@@ -842,7 +959,7 @@ def maybe_refs(state, text, most=9):
     return [request['ref'] for _, request in found[:most]]
 
 
-def about(state, ref):
+def about(state: State, ref: str) -> str:
     """One line that tells requests apart: the reference, the company, when the letter went, where it stands."""
     request = state['requests'][ref]
     company = (state['brokers'].get(request['broker']) or {}).get('name', request['broker'])
@@ -855,7 +972,7 @@ def about(state, ref):
 # any part of this request is declined", "if you hold no record matching the details", "you have asked for an identity
 # document". Read as the broker's words, a quoted reminder closes a request that is still open and a quoted answer counts
 # as a second refusal. So every sentence the tool writes on a request is taken out of the reply before it is read.
-def our_letters(state, request):
+def our_letters(state: State, request: Request) -> list[str]:
     """Everything this tool writes on a request, in its current words, the way a broker would quote it back."""
     profile, broker, law, ref = person.for_broker(state['profile'], state['brokers'][request['broker']]), state['brokers'][request['broker']], request['law'], request['ref']
     letters = [request['subject'], request['body'], templates.form_text(profile, law, ref, request['broker']), templates.ID_WALL]
@@ -868,7 +985,7 @@ def our_letters(state, request):
     return letters
 
 
-def without_our_words(text, letters):
+def without_our_words(text: str, letters: Iterable[str]) -> str:
     """The reply with our sentences taken out, wherever they are quoted and however they are marked (>) or rewrapped.
     A sentence is matched word for word, whatever stands between the words: a helpdesk that re-spaces a quote ("above ,
     say so") or swaps its quote marks still quoted us, and what is left would read as the broker's own words (issue 111)."""
@@ -892,19 +1009,20 @@ ALL_ADDRESSES = r'\b(?:the |all |each of the |every )?(?:other )?(?:e-?mail )?ad
 
 # A quoted letter starts with who sent it: "On 5 Dec, <you@example.com> wrote:", "From: you@example.com Sent: ...", and Outlook
 # adds "You don't often get email from you@example.com". Their mail program wrote that line, not the broker, so the address in
-# it is no answer about that address.
+# it is no answer about that address. A help desk writes "Original request from you@example.com:" (issue 199).
 AN_ADDRESS = r'(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+'
 QUOTED_SENDER = (r'\b(?:from|von|de|da|van|fra|från) ?: *(?:mailto:|[^:]){0,160}?' + AN_ADDRESS + r'(?:mailto:|[^:]){0,160}?'
                  r'\b(?:sent|date|to|gesendet|datum|envoyé|enviado|fecha|inviato|data|verzonden|sendt|skickat) ?:'
                  r'|' + AN_ADDRESS + r'[>\])]* *(?:wrote|a écrit|ha scritto|escribió|schreef|skrev) ?:'
                  r'|\b(?:schrieb|skrev|schreef) (?:mailto:|[^:]){0,120}?' + AN_ADDRESS + r'[>\])]* ?:'
+                 r'|\boriginal (?:request|message|e-?mail|letter|enquiry|inquiry) (?:sent )?(?:from|by) [<\[(]?' + AN_ADDRESS + r'[>\])]* ?:'
                  r'|\bdon[\'’]?t often get e-?mail from ' + AN_ADDRESS)
 # A mailing program's footer says where the mail went: "This email was sent to you@example.com". That is the address the
 # reply was delivered to, not one the broker says it covered (issue 199).
 SENT_TO = r'\bthis (?:e-?mail|message) (?:was|is|has been) (?:sent|intended|delivered) (?:only )?(?:to|for) ?[<\[(]?' + AN_ADDRESS
 
 
-def names_address(text, address):
+def names_address(text: str, address: str) -> bool:
     """Whether the reply names this address, written out or masked the way confirmation pages do (a****n@example.com)."""
     local, _, domain = address.lower().partition('@')
     if not local or not domain:
@@ -916,7 +1034,7 @@ def names_address(text, address):
     return bool(re.search(r'(?<![\w.+-])' + masked, flat))
 
 
-def left_out(profile, theirs, original):
+def left_out(profile: Profile, theirs: str, original: str) -> list[str]:
     """The addresses a confirmation leaves out: those it does not name, when it names some of them and not all.
     A reply naming none of them, or saying it covers every address given, leaves none out."""
     given, theirs = person.lookup_emails(profile), re.sub(QUOTED_SENDER + '|' + SENT_TO, ' ', ' '.join(str(theirs).split()), flags=re.I)
@@ -942,7 +1060,7 @@ LOOKED_FURTHER = (r'\bnames?\b|\bidentifiers?\b|\b(?:details|information|data) (
                   r'|\b(?:details|information) (?:in|from) your (?:request|letter|e-?mail|message)\b')
 
 
-def one_email_only(profile, theirs, original):
+def one_email_only(profile: Profile, theirs: str, original: str) -> list[str]:
     """The addresses to ask about again when "nothing held" rests on a search by one email address and the letter gave
     others. Empty when they looked further, or when the only address they were given is the one they searched."""
     listed = {line.split(': ', 1)[1].lower() for line in original.splitlines()
@@ -960,8 +1078,22 @@ def one_email_only(profile, theirs, original):
     return given if searched else []
 
 
-def read_reply(state, ref, text, automatic=False):
-    """Record a broker's reply and say what to do. Returns the answer to send, if there is one."""
+UNREAD_FOR = 5 * 60  # seconds after your answer went out in which nobody has read it yet
+
+
+def answers_nothing(request: Request, broker: Broker, kind: str, automatic: bool, arrived: float) -> bool:
+    """Whether a demand or refusal you answered, said again, is no reply to that answer (issue 199): an autoresponder sent it,
+    or it came before your newest answer went out or within minutes of it. Counted as a second refusal, it would set off the
+    final notice. The time is known only for an answer the tool sent itself. A form of theirs still goes on your forms page."""
+    if kind not in templates.ANSWERS or kind not in request['answers'] or kind == 'use_form' and addresses.form_url(broker):
+        return False
+    return automatic or bool(arrived and arrived < request.get('answered_at', 0) + UNREAD_FOR)
+
+
+def read_reply(state: State, ref: str | None, text: str, automatic: bool = False, sender: str = '', arrived: float = 0) -> dict[str, Any]:
+    """Record a broker's reply and say what to do. Returns the answer to send, if there is one. `sender` is the address it
+    came from, given only when your mail provider vouched for it: the number in the reply then counts from that address later.
+    `arrived` is when the mail came in, where that is known."""
     profile = person.need_profile(state)
     if not str(text).strip():
         raise errors.Oops('That reply is empty. Paste what the broker wrote.')
@@ -997,7 +1129,7 @@ def read_reply(state, ref, text, automatic=False):
     settled = SETTLED.get(request['state'])
     if request['state'] == 'suppressed' and tracker.opt_out_settles(request):
         settled = 'the opt-out was successful'
-    if request['law'] == 'ley_7593' and kind in templates.ANSWERS and not settled:
+    if request['law'] in laws.ROUTE_WITH_REFUSAL and kind in templates.ANSWERS and not settled:
         result['meaning'] += ' ' + laws.REGULATOR[request['law']][1]
     records.log(request, 'Reply: ' + kind + '.')
     if kind == 'bounced':
@@ -1011,6 +1143,8 @@ def read_reply(state, ref, text, automatic=False):
         records.log(request, 'Their reference: ' + number + '.')
         request.setdefault('their_ref', number)
         result['their_ref'] = request['their_ref']
+    if number and sender:
+        inbound.accept_number(request, broker, number, sender, text)
     if broker.get('left_out') or not regions.allowed(state, request):
         # Keep receipts for old requests without reopening a form, following a redirect or drafting an answer.
         if kind in ('done', 'no_record', 'suppressed', 'bounced') and not settled:
@@ -1033,7 +1167,8 @@ def read_reply(state, ref, text, automatic=False):
     # Their newer word makes what waits to go to them out of date (issues 49 and 50): a new excuse gets its own answer, and
     # "done", "nothing held", a bounce or a new address leaves nothing to send. "Received", a link to click or a reply
     # nobody can read changes nothing, so the mail waiting for them stays.
-    out_of_date = bool(moved) or kind in ('done', 'no_record', 'bounced') or kind in templates.ANSWERS
+    unread = answers_nothing(request, broker, kind, automatic, arrived)
+    out_of_date = bool(moved) or kind in ('done', 'no_record', 'bounced') or kind in templates.ANSWERS and not unread
     if out_of_date:  # what they say now replaces it; it is set aside, never counted as sent
         records.clear_mail(state, lambda item: item['ref'] == ref, sent=False)
     if moved:  # only an address on the broker's own domain is believed; anything else could be anyone
@@ -1054,6 +1189,10 @@ def read_reply(state, ref, text, automatic=False):
         result['meaning'] = ('They already said ' + settled + ', so this changes nothing and nothing is sent. '
                              'It is most likely their automatic reply again. If they really want more from you, answer them yourself.')
         records.log(request, 'Kept as ' + request['state'] + ': a later reply read as ' + kind + ' changes nothing.')
+    elif unread:
+        result['meaning'] = ('They said this before, and you answered. ' + ('This one was sent by an automatic responder' if automatic else 'This one came before anyone there could have read your answer')
+                             + ', so it is no second refusal. Nothing changes and nothing is sent; the clock keeps running.')
+        records.log(request, 'Not counted as a second ' + kind + ': ' + ('an automatic responder sent it.' if automatic else 'it came before anyone could have read your answer.'))
     elif kind == 'use_form' and request['state'] != 'form' and any(re.search(r'\bform submitted\b', line, re.I) for line in request['log']):
         # Their form already went in, so a second "use our form" reply changes nothing. Such a reply is often a new copy
         # of their autoreply, and a move back to the forms page asks for the form twice and restarts the clock.

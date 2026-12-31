@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from fuck_data_brokers import (addresses, batch, cli, coverage, errors, laws, mcp_server,
-                               person, prompts, records, regions, roster, storage, tracker)
+                               person, prompts, records, regions, replies, roster, storage, tracker)
 from .support import FdbCase
 
 
@@ -112,6 +112,33 @@ class WorldEvidenceTests(unittest.TestCase):
             with self.subTest(p=p), self.assertRaises(errors.Oops):
                 batch.plan(dict(profile=p, brokers={}, requests={}))
         self.assertEqual(coverage.market(profile('eu', 'Österreich')), 'AT')
+        for p in [profile('netherlands', 'Belgium'), profile('netherlands', 'Germany'), profile('austria', 'Netherlands'), profile('sweden', 'Denmark'), profile('austria', 'Sweden')]:
+            with self.subTest(p=p), self.assertRaises(errors.Oops):
+                coverage.market(p)
+        self.assertEqual(coverage.choice('Netherlands'), {'place': 'netherlands'})
+        self.assertEqual(coverage.choice('France'), {'place': 'france'})
+        self.assertEqual(coverage.choice('FR'), {'place': 'france', 'batch_country': 'FR'})
+        for text in ('Nederland', 'The Netherlands', 'Holland', 'NL', 'nl'):
+            self.assertEqual(coverage.choice(text), {'place': 'netherlands', 'batch_country': 'NL'}, text)
+        self.assertEqual(coverage.choice('Sweden'), {'place': 'sweden'})
+        for text in ('Sverige', 'SE', 'se'):
+            self.assertEqual(coverage.choice(text), {'place': 'sweden', 'batch_country': 'SE'}, text)
+        for p in [profile('sweden'), profile('sweden', 'Sverige'),
+                  profile('eu', 'Sweden'), profile('eu', 'Sverige')]:
+            self.assertEqual(coverage.market(p), 'SE', p)
+        for p in [profile('netherlands'), profile('netherlands', 'Nederland'), profile('netherlands', 'The Netherlands'),
+                  profile('eu', 'Netherlands'), profile('eu', 'Holland')]:  # the last two chose the EU before the Netherlands was a choice
+            self.assertEqual(coverage.market(p), 'NL')
+        self.assertEqual(coverage.market(profile('france', 'France')), 'FR')
+        self.assertEqual(coverage.market(profile('eu', 'France')), 'FR')
+        self.assertEqual(coverage.market(profile('france')), 'FR')
+        self.assertEqual(coverage.market(profile('canada_other', 'Canada', 'NL')), 'CA')  # Newfoundland and Labrador, as before
+        for place, asked, code, same in [('sweden', 'eu', 'SE', True), ('eu', 'sweden', 'SE', True), ('netherlands', 'eu', 'NL', True), ('eu', 'netherlands', 'NL', True), ('eu', 'eu', 'DE', True), ('spain', 'eu', 'ES', True),
+                                         ('sweden', 'norway', 'SE', False), ('austria', 'sweden', 'SE', False), ('austria', 'eu', 'NL', False), ('netherlands', 'spain', 'NL', False), ('netherlands', 'austria', 'NL', False),
+                                         ('uk', 'eu', 'GB', False), ('vietnam', 'other', 'VN', True), ('other', 'vietnam', 'VN', True), ('vietnam', 'eu', 'VN', False), ('vietnam', 'thailand', 'VN', False),
+                                         ('sweden', 'other', 'SE', False), ('eu', None, 'NL', False), ('netherlands', '', 'NL', False), ('us_other', 'oklahoma', 'US-OK', False),
+                                         ('netherlands', ['eu'], 'NL', False), ('eu', {'netherlands': 1}, 'NL', False), ('netherlands', 7, 'NL', False)]:  # a damaged file is refused, not a crash
+            self.assertEqual(coverage.same_home(place, asked, code), same, (place, asked, code))
         self.assertEqual(coverage.market(profile('us_other', 'USA', 'MO')), 'US-MO')
         self.assertEqual(coverage.market(profile('us_other', 'USA', 'MA')), 'US-MA')
         self.assertEqual(coverage.market(profile('uk', 'England')), 'GB')
@@ -276,6 +303,101 @@ class WorldBatchTests(FdbCase):
         with self.assertRaises(errors.Oops):
             mcp_server.call_tool('fdb_optout_all', {'action': 'draft', 'approved': first['review_code']})
         self.assertFalse(storage.load()['requests'])
+
+    def test_choosing_your_own_country_after_the_eu_keeps_every_request_working(self):
+        def draft_the_batch():
+            review = mcp_server.call_tool('fdb_optout_all', {})
+            mcp_server.call_tool('fdb_optout_all', {'action': 'draft', 'approved': review['review_code']})
+
+        for country, place, law in (('Netherlands', 'netherlands', 'nl_gdpr'), ('Austria', 'austria', 'at_gdpr'), ('Spain', 'spain', 'es_gdpr'), ('Sweden', 'sweden', 'se_gdpr'), ('France', 'france', 'fr_gdpr')):
+            with self.subTest(country=country), mock.patch.dict(os.environ, {'FDB_HOME': os.path.join(self.folder.name, place)}):
+                who = dict(name='Example Person', email='test@example.com', country=country)
+                mcp_server.call_tool('fdb_setup', dict(who, place='eu'))
+                draft_the_batch()
+                state = storage.load()
+                code = coverage.market(state['profile'])
+                before = {r['broker'] for r in state['requests'].values()}
+                self.assertEqual(before, in_batch(code))
+                overdue, refused = [item['ref'] for item in records.unsent(state)][:2]
+                tracker.mark_sent(state, [overdue, refused])
+                state['requests'][overdue]['due_at'] = 1
+                self.assertTrue(replies.read_reply(state, refused, 'Your request has been denied.')['answer'])
+                waiting = len(records.unsent(state))
+                storage.save(state)
+
+                mcp_server.call_tool('fdb_setup', dict(who, place=place))  # the same home under its own name
+                draft_the_batch()  # and asking for the batch again writes to nobody twice
+                state = storage.load()
+                requests = state['requests']
+                self.assertEqual(sorted(r['broker'] for r in requests.values()), sorted(before), 'nothing is thrown away or added')
+                self.assertTrue(all(regions.allowed(state, r) for r in requests.values()))
+                self.assertFalse(regions.allowed(state, dict(requests[overdue], batch_place=['eu'])), 'a damaged record is refused, not a crash')
+                # Austria, the Netherlands, Sweden and France send the EU letter word for word, so a letter that went out takes their complaint route. Spain's letter differs.
+                went_out = law if law in laws.EU_LETTER else 'gdpr'
+                self.assertEqual({ref: r['law'] for ref, r in requests.items() if r['sent_at']}, {overdue: went_out, refused: went_out})
+                unsent = [r for r in requests.values() if not r['sent_at']]
+                self.assertEqual({r['law'] for r in unsent}, {law}, 'one that has not gone out is written again')
+                self.assertTrue(any(laws.LAW_TEXT[law] in r['body'] for r in unsent), 'with the text of the new choice')
+                if laws.LAW_TEXT[law] != laws.LAW_TEXT['gdpr']:
+                    self.assertFalse([r['broker'] for r in unsent if laws.LAW_TEXT['gdpr'] in r['body']], 'and none keeps the old text')
+                self.assertEqual(len(records.unsent(state)), waiting, 'the answer to the refusal still goes out')
+                self.assertEqual([item['ref'] for item in tracker.chase(state)['reminders']], [overdue])
+                again = replies.read_reply(state, refused, 'Your request has been denied.')
+                self.assertTrue(again['answer'])
+                self.assertNotIn('off the list', again['meaning'])
+                self.assertEqual(laws.REGULATOR[law][1] in again['meaning'], law in laws.ROUTE_WITH_REFUSAL, 'the Dutch route comes with the refusal')
+                review = batch.plan(state)
+                self.assertFalse([item for item in review['letters'] + review['forms'] if not item['ref']], 'nobody is asked twice')
+
+                mcp_server.call_tool('fdb_setup', dict(who, place='eu'))  # and back again
+                state = storage.load()
+                self.assertEqual(sorted(r['broker'] for r in state['requests'].values()), sorted(before))
+                self.assertTrue(all(regions.allowed(state, r) for r in state['requests'].values()))
+                self.assertEqual({r['law'] for r in state['requests'].values()}, {'gdpr'})
+
+    def test_a_batch_from_before_your_country_was_a_choice_keeps_working(self):
+        who = dict(name='Example Person', email='test@example.com', country='Vietnam')
+        mcp_server.call_tool('fdb_setup', dict(who, place='other'))
+        review = mcp_server.call_tool('fdb_optout_all', {})
+        mcp_server.call_tool('fdb_optout_all', {'action': 'draft', 'approved': review['review_code']})
+        state = storage.load()
+        before, (overdue, refused) = sorted(r['broker'] for r in state['requests'].values()), [item['ref'] for item in records.unsent(state)][:2]
+        self.assertGreater(len(before), 2)
+        tracker.mark_sent(state, [overdue, refused])
+        state['requests'][overdue]['due_at'] = 1
+        storage.save(state)
+
+        mcp_server.call_tool('fdb_setup', dict(who, place='vietnam'))
+        state = storage.load()
+        self.assertEqual(sorted(r['broker'] for r in state['requests'].values()), before, 'nothing is thrown away')
+        self.assertTrue(all(regions.allowed(state, r) for r in state['requests'].values()))
+        self.assertEqual({r['law'] for r in state['requests'].values() if not r['sent_at']}, {'vn_pdpl'}, 'one that has not gone out carries the new letter')
+        self.assertEqual([item['ref'] for item in tracker.chase(state)['reminders']], [overdue])
+        answer = replies.read_reply(state, refused, 'Your request has been denied.')
+        self.assertTrue(answer['answer'])
+        self.assertNotIn('off the list', answer['meaning'])
+
+    def test_moving_to_another_eu_country_still_ends_the_old_requests(self):
+        moves = ((('eu', 'Netherlands'), ('austria', 'Austria')), (('netherlands', 'Netherlands'), ('austria', 'Austria')), (('netherlands', 'Netherlands'), ('eu', 'Belgium')),
+                 (('eu', 'Netherlands'), ('eu', 'Belgium')))
+        for number, (first, then) in enumerate(moves):
+            with self.subTest(first=first, then=then), mock.patch.dict(os.environ, {'FDB_HOME': os.path.join(self.folder.name, 'move-' + str(number))}):
+                who = dict(name='Example Person', email='test@example.com')
+                mcp_server.call_tool('fdb_setup', dict(who, place=first[0], country=first[1]))
+                review = mcp_server.call_tool('fdb_optout_all', {})
+                mcp_server.call_tool('fdb_optout_all', {'action': 'draft', 'approved': review['review_code']})
+                state = storage.load()
+                sent = records.unsent(state)[0]['ref']
+                tracker.mark_sent(state, [sent])
+                state['requests'][sent]['due_at'] = 1
+                law = state['requests'][sent]['law']
+                storage.save(state)
+                mcp_server.call_tool('fdb_setup', dict(who, place=then[0], country=then[1]))
+                state = storage.load()
+                self.assertEqual(list(state['requests']), [sent], 'only the letter that went out keeps its record')
+                self.assertFalse(regions.allowed(state, state['requests'][sent]))
+                self.assertEqual(state['requests'][sent]['law'], law, 'and it keeps the law it was sent under')
+                self.assertFalse(tracker.chase(state)['reminders'])
 
     def test_set_profile_preserves_batch_market_when_place_is_unchanged(self):
         self.run_cli('Germany', 'd', 'Example Person', 'test@example.com')

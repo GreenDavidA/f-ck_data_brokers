@@ -1,5 +1,7 @@
 """What a broker's web form would take from you, read before you fill it in. Fills in nothing."""
 
+from __future__ import annotations
+
 import base64
 import html
 import html.parser
@@ -11,8 +13,11 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
+from typing import Any
 
 from . import VERSION, addresses, clock, errors, records, regions
+from .shapes import Broker, Profile, Request, State
 
 
 # Companies that run privacy request forms for many brokers. A link in a broker's reply is kept, and a form page is
@@ -41,7 +46,7 @@ LETTER_GIVES = {'name', 'email', 'city', 'region', 'country'}
 FORM_CHOICES = ('Multiselect', 'Select', 'TextBlock')
 
 
-def asks_for(label, kind=''):
+def asks_for(label: object, kind: str = '') -> str:
     """What a question wants from you. A list to pick from only counts when it asks where you live, or for a document or photo."""
     text = ' '.join(str(label).lower().split())
     what = next((what for what, pattern in ASKS if re.search(pattern, text)), '')
@@ -50,25 +55,25 @@ def asks_for(label, kind=''):
     return what if kind not in FORM_CHOICES or what in ('identity document', 'photo of you', 'region', 'country') else ''
 
 
-def registered_domain(host):
+def registered_domain(host: object) -> str:
     parts = str(host).lower().strip('.').split('.')
     return '.'.join(parts[-3:] if len(parts) > 2 and len(parts[-1]) == 2 and parts[-2] in ('co', 'com', 'org', 'net', 'gov', 'ac') else parts[-2:])
 
 
-def google_form(url):
+def google_form(url: object) -> str:
     """Which Google Form a link opens, or nothing."""
     found = GOOGLE_FORM_ID.match(str(url or '').strip())
     return found.group(1) if found else ''
 
 
-def their_domains(broker):
+def their_domains(broker: Broker) -> set[str]:
     """The broker's own domains: its mail domain and the sites in its record. A Google Form in its record does not make
     all of google.com theirs."""
     sites = [addresses.web_address(broker.get(k)) for k in ('website', 'rights_url')]
     return ({registered_domain(addresses.email_domain(broker.get('email')))} | {registered_domain(urllib.parse.urlsplit(site).hostname or '') for site in sites if not GOOGLE_FORMS.match(site)}) - {''}
 
 
-def form_host_allowed(url, broker, vouched=''):
+def form_host_allowed(url: str, broker: Broker, vouched: str = '') -> bool:
     """A form page we may read: https, and on the broker's own domain or a known privacy form service. Anyone can make
     a Google Form, so one counts only when it is the very form the broker's record names, or the one `vouched` for:
     where their own site sent us, or a form the person gave us to read themselves."""
@@ -83,13 +88,13 @@ def form_host_allowed(url, broker, vouched=''):
     return registered_domain(host) in their_domains(broker) or any(host == h or host.endswith('.' + h) for h in FORM_HOSTS)
 
 
-def strangers_forms(text, broker):
+def strangers_forms(text: object, broker: Broker) -> list[str]:
     """Google Forms a reply links to that are not the broker's own, as far as anyone can tell: set aside, and named."""
     found = (url.rstrip('.,;:!?') for url in re.findall(r'https://[^\s"<>\'\])]+', html.unescape(str(text))))
     return sorted({url for url in found if GOOGLE_FORMS.match(url) and not form_host_allowed(url, broker)})
 
 
-def deletion_page(url, broker):
+def deletion_page(url: str, broker: Broker) -> str:
     """Resolve known landing pages, including a policy link saved by an older copy.
     Only the published deletion form is substituted. Never crawl a reply or follow a page's other links."""
     if url.rstrip('/').lower() in ('https://www.33across.com', 'https://www.33across.com/privacy-policy',
@@ -100,7 +105,7 @@ def deletion_page(url, broker):
     return addresses.published_form(url, broker)
 
 
-def form_link(text, broker, profile, ref=''):
+def form_link(text: str, broker: Broker, profile: Profile, ref: str = '') -> str:
     """The form a reply sends you to, if it names one we may read. A link carrying your email address or the request's
     reference was made for you alone, so it is never kept: following it would tell them you read their mail."""
     text = html.unescape(str(text))
@@ -110,6 +115,8 @@ def form_link(text, broker, profile, ref=''):
         url = found.group(0).rstrip('.,;:!?')
         before = text[max(previous, found.start() - 120):found.start()].lower()
         previous = found.end()
+        if '\u2026' in found.group(0) or '..' in found.group(0)[len(url):]:
+            continue  # shown cut short, with "…" or dots where the rest was: not the address of their form (issue 297)
         try:
             if not form_host_allowed(url, broker) or any(v in urllib.parse.unquote(url).lower() for v in mine):
                 continue
@@ -143,7 +150,7 @@ UNICAST_V6 = ipaddress.ip_network('2000::/3')
 NAT64 = ipaddress.ip_network('64:ff9b::/96')
 
 
-def public_web_address(ip):
+def public_web_address(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     """For mapped addresses and the standard NAT64 prefix, check the IPv4 destination too."""
     if ip.version == 6:
         if ip.ipv4_mapped is not None:
@@ -155,12 +162,12 @@ def public_web_address(ip):
     return ip.is_global and not ip.is_multicast and not any(ip in block for block in SPECIAL)
 
 
-def public_addresses(host, port):
+def public_addresses(host: str, port: int) -> list[str]:
     """Use a form host only if every address it returns is on the public internet."""
     found = []
     for _, _, _, _, address in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
         # An IPv6 scope can be in the address itself or in the fourth field of the socket address.
-        if '%' in address[0] or (len(address) == 4 and address[3]) or not public_web_address(ipaddress.ip_address(address[0])):
+        if '%' in address[0] or (len(address) == 4 and address[3]) or not public_web_address(ipaddress.ip_address(address[0])):  # type: ignore
             raise OSError(host + ' points to this computer, your own network or another address that is not a public website.')
         found.append(address[0])
     if not found:
@@ -172,12 +179,12 @@ class PublicOnly(http.client.HTTPSConnection):
     """A connection made only to an address that was just checked, so a name cannot give one answer to the check
     and another to the connection."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._create_connection = self.connect_public
 
-    def connect_public(self, address, *rest):
-        if self._tunnel_host:
+    def connect_public(self, address: tuple[str, int], *rest: Any) -> socket.socket:
+        if self._tunnel_host:  # type: ignore
             # The proxy would look up the name again. Never let it choose another address or bypass it.
             raise OSError('Cannot verify the website address through an HTTPS proxy.')
         problem = OSError('No address for ' + str(address[0]))
@@ -190,17 +197,17 @@ class PublicOnly(http.client.HTTPSConnection):
 
 
 class PublicHTTPS(urllib.request.HTTPSHandler):
-    def https_open(self, req):
-        return self.do_open(PublicOnly, req, context=self._context)
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(PublicOnly, req, context=self._context)  # type: ignore
 
 
 class StayOnTheirSite(urllib.request.HTTPRedirectHandler):
     """Every hop of a redirect is checked before it is asked for, not only the page it ends on."""
 
-    def __init__(self, broker):
+    def __init__(self, broker: Broker) -> None:
         self.broker = broker
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(self, req: urllib.request.Request, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> urllib.request.Request | None:
         sent_by_them = registered_domain(urllib.parse.urlsplit(req.full_url).hostname or '') in their_domains(self.broker)  # their own site vouches for a Google Form
         if not form_host_allowed(newurl, self.broker, newurl if sent_by_them else ''):  # refused before it is asked for: no request ever reaches it
             where = urllib.parse.urlsplit(newurl)
@@ -208,17 +215,31 @@ class StayOnTheirSite(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def read_page(url, broker, vouched=''):
+UNSENDABLE = ('I could not send that form\'s address as it is written, so the page was not read. That is a limit of this check, not a sign '
+              'that their form is broken: open the address in your browser.')
+
+
+def as_sent(url: str) -> str:
+    """The address in the plain characters a web request is made of. A long dash or an accented letter after the site
+    name goes out in its percent form, the way a browser sends it; the rest stays exactly as written. A site name with
+    such a letter is not sent: turned into plain letters here, it could name another site than the one a browser opens."""
+    site, rest = re.match(r'([^/?#]*//[^/?#]*)(.*)', url, re.DOTALL).groups()  # type: ignore
+    if not site.isascii():
+        raise errors.Oops(UNSENDABLE)
+    return site + re.sub(r'[^\x00-\x7f]+', lambda found: urllib.parse.quote(found.group(0)), rest)
+
+
+def read_page(url: str, broker: Broker, vouched: str = '') -> str:
     """Fetch one form page, the way a browser asks for it, but with no cookies and nothing about you. A redirect is
     followed only while every hop stays on the broker's domain or the form services."""
     if not form_host_allowed(url, broker, vouched):
         raise errors.Oops('That page is not on ' + broker['name'] + '\'s own website or a privacy form service, so it is not read.')
-    asked = urllib.request.Request(url, headers={'User-Agent': 'fuck_data_brokers/' + VERSION + ' (reads what a privacy form asks for)', 'Accept': 'text/html,*/*'})
+    asked = urllib.request.Request(as_sent(url), headers={'User-Agent': 'fuck_data_brokers/' + VERSION + ' (reads what a privacy form asks for)', 'Accept': 'text/html,*/*'})
     with urllib.request.build_opener(StayOnTheirSite(broker), PublicHTTPS).open(asked, timeout=30) as response:  # nosec B310
         return response.read(8 * 1024 * 1024).decode('utf-8', 'replace')
 
 
-def onetrust_fields(page):
+def onetrust_fields(page: str) -> dict[str, Any] | None:
     """OneTrust forms carry their whole setup in the page: every question, whether it is required, the rules that show
     it, and the checks after you submit."""
     found = re.search(r'<script id="dsar-components-state" type="application/json">(.*?)</script>', page, re.DOTALL)
@@ -253,7 +274,7 @@ def onetrust_fields(page):
             'id_check': bool(checks.get('IdVerificationEnabled')) and 'NoVerificationApplied' not in (checks.get('DefaultIdVerification') or [])}
 
 
-def google_form_fields(page):
+def google_form_fields(page: str) -> dict[str, Any] | None:
     """A Google Form lists its questions in the page. Questions after the first section may be skipped, depending on
     the answers, so there they count as asked only sometimes."""
     found = re.search(r'FB_PUBLIC_LOAD_DATA_\s*=\s*(\[.*?\]);\s*</script>', page, re.DOTALL)
@@ -274,12 +295,12 @@ def google_form_fields(page):
 class FormReader(html.parser.HTMLParser):
     """Read the fields and requirement marks in each HTML form without running the page."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.labels, self.controls, self.label, self.waiting, self.form, self.musts, self.searches = {}, [], None, '', 0, {}, set()
         self.purpose, self.button = {}, False
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {k: v or '' for k, v in attrs}
         kind = a.get('type', '').lower()
         if tag == 'form':
@@ -308,13 +329,13 @@ class FormReader(html.parser.HTMLParser):
             self.waiting = ''
             self.controls.append(control)
 
-    def handle_data(self, data):
+    def handle_data(self, data: str) -> None:
         if self.button and self.form:
             self.purpose[self.form].append(data)
         if self.label is not None:
             self.label['text'].append(data)
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: str) -> None:
         if tag == 'form':
             self.form, self.label, self.waiting, self.button = 0, None, '', False
         elif tag == 'button':
@@ -331,7 +352,7 @@ class FormReader(html.parser.HTMLParser):
             self.label = None
 
 
-def field_name(name):
+def field_name(name: str) -> str:
     """A field's name as the site knows it; some hide it in base64 to put off robots."""
     try:
         plain = base64.b64decode(name, validate=True).decode('ascii')
@@ -344,7 +365,7 @@ PRIVACY_ACTION = re.compile(r'opt[-_ ]?out|do[-_ ]?not[-_ ]?sell|delet|eras(?:e|
 OTHER_ACTION = re.compile(r'(?<![a-z])trial|(?:start|free)trial|sign[-_ ]?up|quickreg|subscribe|newsletter|log[-_ ]?in|sign[-_ ]?in|buy credits|(?:book|request|get) (?:a )?demo', re.I)
 
 
-def html_form_fields(page, url=''):
+def html_form_fields(page: str, url: str = '') -> dict[str, Any] | None:
     reader = FormReader()
     reader.feed(page)
     forms = {}
@@ -392,7 +413,7 @@ def html_form_fields(page, url=''):
     return {'made_with': 'a plain web form', 'fields': fields, 'email_check': False, 'phone_check': False, 'id_check': False} if fields else None
 
 
-def check_form(url, broker, read=None):
+def check_form(url: str, broker: Broker, read: Callable[[str, Broker], str] | None = None) -> dict[str, Any]:
     """Read their form and say what it would take from you, compared with what your letter already gave them.
     Nothing is filled in or sent; the page is only read."""
     url = deletion_page(url, broker)
@@ -431,7 +452,7 @@ def check_form(url, broker, read=None):
             'requirements_verified': False, 'email_check': form['email_check'], 'phone_check': form['phone_check'], 'checked': clock.day(clock.now()), 'meaning': ' '.join(words)}
 
 
-def request_form(state, request):
+def request_form(state: State, request: Request) -> str:
     """The form for this request: the one their reply named, or their privacy page."""
     broker = state['brokers'][request['broker']]
     if not regions.allowed(state, request):
@@ -440,10 +461,12 @@ def request_form(state, request):
         return broker['rights_url']
     if regions.private_form(broker, request['broker']):
         return addresses.form_url(broker)
-    return deletion_page(request.get('form_url') or addresses.form_url(broker), broker)
+    named = request.get('form_url') or ''
+    # A link kept from a mail that showed it cut short is no address: their own page is used, as if the mail named none.
+    return deletion_page(('' if '\u2026' in named else named) or addresses.form_url(broker), broker)
 
 
-def saved_check(state, request):
+def saved_check(state: State, request: Request) -> tuple[str, bool]:
     """Return the note and whether to withhold copyable details until the page is checked again."""
     check = request.get('form_check') or {}
     if not check:
@@ -453,7 +476,7 @@ def saved_check(state, request):
     return check['meaning'], check.get('made_with') == 'unknown'
 
 
-def form_check(state, ref, url=''):
+def form_check(state: State, ref: str, url: str = '') -> dict[str, Any]:
     """Read the form for a request (or another page of the same broker's that you give) and keep what it asks for with the request."""
     request = state['requests'].get(str(ref or '').strip())
     if not request:
@@ -468,6 +491,8 @@ def form_check(state, ref, url=''):
         raise errors.Oops(broker['name'] + ' has no form page on record. Give its address.')
     try:
         found = check_form(url, broker, read=lambda page, whose: read_page(page, whose, given))
+    except UnicodeError:  # the request could not be written, so nothing was asked of their site
+        raise errors.Oops(UNSENDABLE) from None
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as problem:
         raise errors.Oops('Their form could not be read: ' + (str(getattr(problem, 'reason', '') or problem) or type(problem).__name__)[:160]
                           + '. If it also fails for you, run "formproblem ' + request['ref'] + ' broken".') from None

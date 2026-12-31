@@ -18,16 +18,18 @@ from unittest import mock
 
 from fuck_data_brokers import cli, errors, inbound, mcp_server, outbound, pages, replies, storage, tracker
 
-from .support import FdbCase
+from .support import FdbCase, timed_budget
 
 
 SRC = str(Path(__file__).resolve().parent.parent / 'src')
 
 
 def another_run(code):
-    """A second copy of the tool, started while this one is at work. FDB_HOME is inherited from the test."""
-    return subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); from fuck_data_brokers import main, storage, errors\n' + code, SRC],
-                          capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+    """A second copy of the tool, started while this one is at work. FDB_HOME is inherited from the test, and like the
+    test it is offline: a run brings the broker list up to date first, and would ask the registry for its file."""
+    start = ('import sys; sys.path.insert(0, sys.argv[1]); from fuck_data_brokers import main, storage, errors\n'
+             'from unittest import mock; mock.patch("urllib.request.urlopen", side_effect=OSError("the tests do not use the network")).start()\n')
+    return subprocess.run([sys.executable, '-c', start + code, SRC], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
 
 
 class SafekeepingTests(FdbCase):
@@ -147,6 +149,11 @@ class SafekeepingTests(FdbCase):
         self.assertEqual(after.returncode, 0, after.stdout + after.stderr)
         self.assertEqual(storage.load()['requests'][letter['ref']]['state'], 'sent', 'once the first run is done the next one goes ahead')
 
+    def test_a_second_copy_started_by_a_test_is_offline_too(self):
+        # The run that waited its turn brought the broker list up to date first, and asked the California registry for it.
+        tried = another_run('import urllib.request\ntry:\n    urllib.request.urlopen("https://registry.example.com/list.csv")\nexcept OSError as problem:\n    print(problem)')
+        self.assertEqual(tried.stdout.strip(), 'the tests do not use the network', tried.stderr)
+
     def test_a_run_that_died_does_not_block_the_next(self):
         died = another_run('import os\nwith storage.one_at_a_time():\n    os._exit(3)')
         self.assertEqual(died.returncode, 3)
@@ -245,7 +252,7 @@ class SafekeepingTests(FdbCase):
         self.assertEqual(replies.classify('thank you for contacting us ' + 'name address city phone, ' * 12000), 'received')
         self.assertEqual(replies.classify('we are unable to verify your request ' + 'row of a table ' * 20000), 'refused')
         self.assertEqual(replies.classify('if we are unable to verify it, we will write, ' + 'and so on ' * 20000 + 'it is still pending'), 'received')
-        self.assertLess(time.perf_counter() - started, 20, 'it used to take minutes: every letter looked ahead to the end of the reply')
+        self.assertLess(time.perf_counter() - started, timed_budget(20, 40), 'it used to take minutes: every letter looked ahead to the end of the reply')
         # The fast way sets aside exactly what the patterns do: a warning about a missing answer first, then the rest.
         for said in ('it has not been processed yet. we cannot process it; sorry', 'if we are unable to verify it, we will write, and it is pending, ok',
                      'we need an additional 45 days, once done, we write. cannot be deleted', 'pending', '', 'when ready; yet, if so, under review! after that, nothing',
