@@ -81,6 +81,9 @@ struct WalkthroughView: View {
     @State private var inlineResult = ""
     @State private var inlineSeededID = ""
     @State private var showInlineWarning = false
+    /// The letters step is paged like the sidebar screen (LettersPageView);
+    /// reset whenever the inline form is re-seeded.
+    @State private var lettersPage = 0
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -258,10 +261,15 @@ struct WalkthroughView: View {
                 // (servers, or an OAuth client ID, a tenant only for
                 // Microsoft) render here, with Save instead of a Run.
                 mailboxForm
+            } else if step == .letters, let screen = Catalog.screens.first(where: { $0.id == step.destination }) {
+                // The letters step is paged, as on the sidebar screen:
+                // how many and which kind, then the filters, then the
+                // phone page for Hong Kong and Taiwan only.
+                lettersInlineForm(step: step, screen: screen)
             } else if let screen = Catalog.screens.first(where: { $0.id == step.destination }) {
-                // Letters and send, inline too, not sheets: the same
-                // FieldControls, with the primary button running the
-                // screen's own build/check instead of opening a modal.
+                // Send, inline too, not a sheet: the same FieldControls,
+                // with the primary button running the screen's own
+                // build/check instead of opening a modal.
                 inlineForm(step: step, screen: screen)
             } else {
                 ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
@@ -360,7 +368,7 @@ struct WalkthroughView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(inlineVisibleFields(screen)) { field in
+                    ForEach(screen.fields) { field in
                         inlineControl(field)
                     }
                 }
@@ -407,19 +415,72 @@ struct WalkthroughView: View {
         return values
     }
 
-    /// Only the fields the tool would ask for right now: the phone number
-    /// only with --my-number on, and the one-time warning only until it
-    /// has been answered (its build pipes it only then, too).
-    private func inlineVisibleFields(_ screen: Screen) -> [Field] {
-        screen.fields.filter { field in
-            if screen.id == "letters" && field.id == "myPhone" {
-                return inlineToggles["myNumber"] ?? false
+    private func lettersInlineForm(step: WalkthroughStep, screen: Screen) -> some View {
+        let pages = LettersPages.pages(place: summary?.place ?? "")
+        let page = pages[min(lettersPage, pages.count - 1)]
+        let isLast = lettersPage + 1 >= pages.count
+        return VStack(alignment: .leading, spacing: 16) {
+            WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
+                              pageText: "page \(lettersPage + 1) of \(pages.count)",
+                              icon: ScreenIcon.forID(screen.id), title: step.title, blurb: page.title)
+            Text(step.detail).font(.callout).foregroundStyle(.secondary)
+            ScrollView {
+                LettersPageView(screen: screen, text: $inlineText, toggles: $inlineToggles,
+                                place: summary?.place ?? "", page: page)
+                    .frame(maxWidth: 560, alignment: .leading)
             }
-            if screen.id == "letters" && field.id == "warning" {
-                return records.facts.warningNeeded
+            if !inlineRefusal.isEmpty {
+                Notice(kind: .warning, text: inlineRefusal)
             }
-            return true
+            if !inlineResult.isEmpty {
+                Notice(kind: .success, text: inlineResult)
+            }
+            HStack(spacing: 12) {
+                Button("Back") {
+                    if lettersPage > 0 { lettersPage -= 1 }
+                    else { selectedStep = WalkthroughStep.allCases[stepIndex - 1] }
+                }
+                .buttonStyle(.borderless)
+                Spacer()
+                Button("Skip this step") { advance() }
+                if isLast {
+                    Button(step.actionTitle) { runInline(step: step, screen: screen) }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(tool.busy)
+                } else {
+                    Button("Next") { nextLettersPage() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(tool.busy)
+                }
+            }
         }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { seedInline(screen) }
+        .confirmationDialog("Write to them anyway?", isPresented: $showInlineWarning) {
+            Button("Write anyway", role: .destructive) {
+                inlineToggles["warning"] = true
+                runInline(step: step, screen: screen)
+            }
+            Button("Not yet", role: .cancel) {}
+        } message: {
+            Text("Some companies may not have you yet. This letter gives them your name and email. "
+                + "Writing anyway records this once — it will not be asked again.")
+        }
+    }
+
+    private func nextLettersPage() {
+        let pages = LettersPages.pages(place: summary?.place ?? "")
+        let page = pages[min(lettersPage, pages.count - 1)]
+        if let problem = LettersValidation.nextRefusal(page: page, text: inlineText, toggles: inlineToggles) {
+            inlineRefusal = problem
+            inlineResult = ""
+            return
+        }
+        inlineRefusal = ""
+        lettersPage += 1
     }
 
     private func seedInline(_ screen: Screen) {
@@ -429,6 +490,7 @@ struct WalkthroughView: View {
         inlineToggles = [:]
         inlineRefusal = ""
         inlineResult = ""
+        lettersPage = 0
         for field in screen.fields where field.kind != .toggle {
             inlineText[field.id] = field.def
         }

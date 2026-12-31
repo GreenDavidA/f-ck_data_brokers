@@ -9,21 +9,29 @@ enum LetterScreens {
         id: "letters", title: "Write letters",
         blurb: "Write deletion letters as drafts for the brokers on your list. The one-time warning — some companies may not "
             + "hold you yet, and the letter gives them your name and email — is answered here the first time, and never asked again.",
+        // Paged by LettersPageView (sidebar and walkthrough alike): page 1 is
+        // how many plus the kind filter, page 2 the other filters, and a
+        // phone page only for Hong Kong and Taiwan. The warning is never a
+        // field: it is asked as a confirmation dialog on Run, and this
+        // hidden toggle is set only from its "Write anyway" button.
         fields: [
             Field(id: "limit", label: "How many letters", kind: .number, def: "20"),
+            Field(id: "kindEnabled", label: "Only one kind of company", kind: .toggle),
             Field(id: "type", label: "Only one kind of company", kind: .choice(BrokerKinds.options),
                   help: BrokerKinds.help, choiceLabels: BrokerKinds.labels),
-            Field(id: "match", label: "Only names containing", kind: .text),
-            Field(id: "registered", label: "Only government-registry brokers", kind: .toggle),
-            Field(id: "everything", label: "Everything, account included (with --match)", kind: .toggle),
-            Field(id: "myNumber", label: "Include my own phone number (HK/TW apps)", kind: .toggle),
+            Field(id: "match", label: "Only names containing", kind: .text,
+                  help: "Only brokers whose name contains this text."),
+            Field(id: "registered", label: "Only government-registry brokers", kind: .toggle,
+                  help: "Only brokers on a government registry, for this run."),
+            Field(id: "everything", label: "Everything, account included (with --match)", kind: .toggle,
+                  help: "Applies only to a platform named with \"Only names containing\": ask for all of it, your account included."),
+            Field(id: "myNumber", label: "Include my own phone number", kind: .toggle),
             Field(id: "myPhone", label: "Your number, with country code", kind: .secret, help: "For HKJunkCall or Whoscall only; +852 or +886."),
-            Field(id: "warning", label: "Write to them anyway?", kind: .toggle,
-                  help: "Some companies may not have you yet. This letter gives them your name and email. Tick to write anyway; leave unticked and nothing is written this run. Asked only until answered once.", defOn: false),
+            Field(id: "warning", label: "Write to them anyway?", kind: .toggle, defOn: false),
         ],
         build: { v, facts in
             var argv = ["letters", "--limit", v.v("limit")]
-            if !v.v("type").isEmpty { argv += ["--type", v.v("type")] }
+            if v.on("kindEnabled") && !v.v("type").isEmpty { argv += ["--type", v.v("type")] }
             if !v.v("match").isEmpty { argv += ["--match", v.v("match")] }
             if v.on("registered") { argv.append("--registered") }
             if v.on("everything") { argv.append("--everything") }
@@ -35,6 +43,7 @@ enum LetterScreens {
         },
         check: { v in
             if Int(v.v("limit")) == nil { return "The limit must be a whole number." }
+            if v.on("kindEnabled") && v.v("type").isEmpty { return "Pick a kind, or turn the kind filter off." }
             if v.on("myNumber") && v.v("myPhone").isEmpty { return "Give your number, or turn the phone option off." }
             return nil
         })

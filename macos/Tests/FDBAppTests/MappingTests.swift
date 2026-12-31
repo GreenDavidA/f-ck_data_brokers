@@ -40,6 +40,37 @@ final class MappingTests: XCTestCase {
         XCTAssertNil(noPhone.stdin)
     }
 
+    func test_letters_kind_filter_needs_the_enable_checkbox() {
+        let screen = LetterScreens.letters
+        let off = screen.build(values(["limit": "20", "type": "people-search"], ["kindEnabled": false]), Facts())
+        XCTAssertFalse(off.argv.contains("--type"), "unchecked is the default: every kind, no --type")
+        let on = screen.build(values(["limit": "20", "type": "people-search"], ["kindEnabled": true]), Facts())
+        XCTAssertEqual(Array(on.argv.suffix(2)), ["--type", "people-search"])
+        XCTAssertNotNil(screen.check(values(["limit": "20"], ["kindEnabled": true])),
+                        "enabled with no kind picked is refused on tap")
+        XCTAssertNil(screen.check(values(["limit": "20"], ["kindEnabled": false])))
+    }
+
+    func test_letters_phone_page_only_for_hong_kong_and_taiwan() {
+        XCTAssertEqual(LettersPages.pages(place: "hong_kong"), [.count, .filters, .phone])
+        XCTAssertEqual(LettersPages.pages(place: "taiwan"), [.count, .filters, .phone])
+        XCTAssertEqual(LettersPages.pages(place: "uk"), [.count, .filters])
+        XCTAssertEqual(LettersPages.pages(place: ""), [.count, .filters])
+        XCTAssertEqual(LettersPages.phonePrefix(place: "hong_kong"), "+852")
+        XCTAssertEqual(LettersPages.phonePrefix(place: "taiwan"), "+886")
+    }
+
+    func test_letters_next_refusal_only_on_the_count_page() {
+        XCTAssertEqual(LettersValidation.nextRefusal(page: .count,
+                                                     text: ["limit": "many"], toggles: [:]),
+                       "How many letters must be a whole number.")
+        XCTAssertEqual(LettersValidation.nextRefusal(page: .count,
+                                                     text: ["limit": "20"], toggles: ["kindEnabled": true]),
+                       "Pick a kind, or turn the kind filter off.")
+        XCTAssertNil(LettersValidation.nextRefusal(page: .filters,
+                                                   text: ["limit": "many"], toggles: ["kindEnabled": true]))
+    }
+
     func test_reply_ends_the_paste_with_a_lone_dot() {
         let screen = ReplyScreens.reply
         let known = screen.build(values(["paste": "Dear Sir,\nremove me.\n", "ref": "req-1a2b3c4d"]), Facts())

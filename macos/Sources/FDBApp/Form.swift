@@ -103,6 +103,15 @@ enum BrokerKinds {
         "unsorted": "unsorted — not settled from the company's own pages yet",
     ]
     static let help = "A kind is what a company does with people's data (for example, people-search: look people up by name, phone or address). Picking one writes only to companies of that kind; blank writes to every kind. The limit applies within the kind picked."
+
+    /// The pickable kinds, without the blank "all kinds" entry.
+    static var kindKeys: [String] { Array(options.dropFirst()) }
+
+    /// What a kind means, from its display label after the key.
+    static func description(for key: String) -> String {
+        guard let label = labels[key], let dash = label.range(of: " — ") else { return "" }
+        return String(label[dash.upperBound...])
+    }
 }
 
 /// The region field's label and help, once the country is known: the one
@@ -438,6 +447,28 @@ struct ScreenView: View {
     /// change can tell a suggested server from one the user edited.
     @State private var suggestedSMTPServer = ""
     @State private var suggestedIMAPServer = ""
+    /// The Write letters screen is paged (LettersPageView); this is the
+    /// current page, reset on seed.
+    @State private var lettersPage = 0
+
+    private var currentPlace: String {
+        if case .loaded(let summary) = records.load { return summary.place }
+        return ""
+    }
+
+    private var lettersPages: [LettersPage] { LettersPages.pages(place: currentPlace) }
+    private var lettersPageClamped: LettersPage {
+        lettersPages[min(lettersPage, lettersPages.count - 1)]
+    }
+
+    private func lettersNext() {
+        if let problem = LettersValidation.nextRefusal(page: lettersPageClamped, text: text, toggles: toggles) {
+            refusal = problem
+            return
+        }
+        refusal = ""
+        lettersPage += 1
+    }
 
     var body: some View {
         Form {
@@ -465,9 +496,12 @@ struct ScreenView: View {
                         control(field)
                     }
                 } else if screen.id == "letters" {
-                    // The warning is asked as a confirmation dialog on Run,
+                    // Paged: how many and which kind, then the filters, then
+                    // the phone page for Hong Kong and Taiwan only. The
+                    // warning is asked as a confirmation dialog on Run,
                     // never as a field — see showWarningConfirm.
-                    ForEach(screen.fields.filter { $0.id != "warning" }) { field in control(field) }
+                    LettersPageView(screen: screen, text: $text, toggles: $toggles,
+                                    place: currentPlace, page: lettersPageClamped)
                 } else if screen.id == "setup-mail" {
                     // Only the fields the chosen provider asks for: see
                     // YouScreens.visibleFields, shared with the walkthrough.
@@ -480,15 +514,37 @@ struct ScreenView: View {
             }
             Section {
                 if !refusal.isEmpty { Notice(kind: .warning, text: refusal) }
-                HStack {
-                    Button { run() } label: {
-                        Label("Run", systemImage: "play.fill")
+                if screen.id == "letters" {
+                    HStack {
+                        Button("Back") { lettersPage -= 1 }
+                            .buttonStyle(.borderless)
+                            .disabled(lettersPage == 0 || tool.busy)
+                        Spacer()
+                        if lettersPage + 1 < lettersPages.count {
+                            Button("Next") { lettersNext() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(tool.busy)
+                        } else {
+                            Button { run() } label: {
+                                Label("Run", systemImage: "play.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(tool.busy)
+                            .keyboardShortcut(.defaultAction)
+                        }
+                        if tool.busy { ProgressView().controlSize(.small) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(tool.busy)
-                    .keyboardShortcut(.defaultAction)
-                    if tool.busy { ProgressView().controlSize(.small) }
-                    Spacer()
+                } else {
+                    HStack {
+                        Button { run() } label: {
+                            Label("Run", systemImage: "play.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(tool.busy)
+                        .keyboardShortcut(.defaultAction)
+                        if tool.busy { ProgressView().controlSize(.small) }
+                        Spacer()
+                    }
                 }
                 if !lastRun.isEmpty {
                     Notice(kind: lastOK ? .success : .error, text: lastRun)
@@ -516,6 +572,7 @@ struct ScreenView: View {
 
     private func seed() {
         if text.isEmpty {
+            lettersPage = 0
             for field in screen.fields where field.kind != .toggle { text[field.id] = field.def }
             for field in screen.fields where field.kind == .toggle { toggles[field.id] = field.defOn }
             var savedMailboxApplied = false
