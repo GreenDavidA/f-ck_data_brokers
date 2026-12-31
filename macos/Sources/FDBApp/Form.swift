@@ -305,6 +305,9 @@ struct FieldControl: View {
     /// "Other" address fields evaluate their server suggestion live, so
     /// the fill never depends on focus-loss timing alone.
     var onChange: ((String) -> Void)? = nil
+    /// A toggle rendered disabled — the mailbox Save-password checkboxes
+    /// stay off until their password field holds something.
+    var disabled = false
 
     @FocusState private var focused: Bool
 
@@ -385,6 +388,7 @@ struct FieldControl: View {
             TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
         case .toggle:
             Toggle(labelAbove ? "" : displayLabel, isOn: $toggleValue)
+                .disabled(disabled)
         case .choice(let options):
             Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
                 ForEach(options, id: \.self) { option in
@@ -649,6 +653,14 @@ struct ScreenView: View {
 
     private func control(_ field: Field) -> some View {
         var addressBinding = binding(field)
+        if field.id == "smtp_password" || field.id == "imap_password" {
+            let saveKey = field.id == "smtp_password" ? "save_smtp" : "save_imap"
+            addressBinding = Binding(get: { text[field.id] ?? field.def },
+                                     set: { newValue in
+                                         text[field.id] = newValue
+                                         if newValue.isEmpty { toggles[saveKey] = false }
+                                     })
+        }
         if field.id == "mailbox_address" {
             addressBinding = Binding(get: { text[field.id] ?? field.def },
                                      set: { handleAddressSelection($0) })
@@ -666,7 +678,9 @@ struct ScreenView: View {
                         ? MailServers.addressOptions(emails: profileEmails) : nil,
                      onBlur: field.id == "mailbox_other_email" ? { handleOtherEmailBlur() } : nil,
                      onChange: field.id == "mailbox_other_email"
-                        ? { handleTextChange($0) } : nil)
+                        ? { handleTextChange($0) } : nil,
+                     disabled: field.id == "save_smtp" && (text["smtp_password"] ?? "").isEmpty
+                        || field.id == "save_imap" && (text["imap_password"] ?? "").isEmpty)
     }
 
     private func run() {

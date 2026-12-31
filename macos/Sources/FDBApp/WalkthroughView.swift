@@ -91,6 +91,35 @@ struct WalkthroughView: View {
         ("Legal jurisdiction location", ["country", "region", "city"]),
     ]
 
+    /// A setup has started once any step is Done or Skipped.
+    private var setupStarted: Bool {
+        WalkthroughStep.allCases.contains { step in
+            (summary.map { step.isDone(summary: $0, mail: mail) } ?? false)
+                || WalkthroughSkip.skipped.contains(step.id)
+        }
+    }
+
+    /// Continue: pick up at the first step that is neither Done nor
+    /// Skipped. A fresh start begins at Your details.
+    private func beginWalkthrough() {
+        selectedStep = WalkthroughStep.allCases.first { step in
+            !(summary.map { step.isDone(summary: $0, mail: mail) } ?? false)
+                && !WalkthroughSkip.skipped.contains(step.id)
+        } ?? .details
+        started = true
+    }
+
+    /// Restart: back to Your details with skipped steps forgotten. Saved
+    /// details stay — the app never writes or deletes the tool's records;
+    /// clearing a saved value goes through the CLI's "-" answers.
+    private func restartWalkthrough() {
+        WalkthroughSkip.clearAll()
+        profilePage = 0
+        mailboxPage = 0
+        selectedStep = .details
+        started = true
+    }
+
     private var stepIndex: Int {
         WalkthroughStep.allCases.firstIndex(of: selectedStep ?? .details) ?? 0
     }
@@ -175,8 +204,18 @@ struct WalkthroughView: View {
                     config.walkthroughDismissed = true
                     config.showWalkthrough = false
                 }
-                Button("Get started") { started = true }
+                if setupStarted {
+                    Button("Restart") { restartWalkthrough() }
+                }
+                Button(setupStarted ? "Continue" : "Get started") { beginWalkthrough() }
                     .buttonStyle(.borderedProminent)
+            }
+            if setupStarted {
+                Text("Continue picks up at the first unfinished step. Restart goes back to Your details and "
+                    + "forgets skipped steps — your saved details stay as they are.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 520)
             }
             Text("Skipping leaves the Dashboard empty until you set up your details — you can reopen setup any time from Settings.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -458,9 +497,9 @@ struct WalkthroughView: View {
         default:
             return [addressPage,
                     ("Sending (SMTP)", ["smtp_user", "smtp_server", "smtp_security",
-                                        "save_smtp", "smtp_password"]),
+                                        "smtp_password", "save_smtp"]),
                     ("Reading (IMAP)", ["imap_user", "imap_server", "imap_security",
-                                        "save_imap", "imap_password", "ca"])]
+                                        "imap_password", "save_imap", "ca"])]
         }
     }
 
@@ -674,6 +713,10 @@ struct WalkthroughView: View {
         var textBinding = Binding(get: { mailboxText[field.id] ?? field.def },
                                   set: { value in
                                       mailboxText[field.id] = value
+                                      if field.id == "smtp_password" || field.id == "imap_password" {
+                                          let saveKey = field.id == "smtp_password" ? "save_smtp" : "save_imap"
+                                          if value.isEmpty { mailboxToggles[saveKey] = false }
+                                      }
                                       if field.id == "provider" {
                                           mailboxPage = 0
                                           applyMailSuggestion(provider: value)
@@ -692,7 +735,9 @@ struct WalkthroughView: View {
                         ? MailServers.addressOptions(emails: summary?.emails ?? []) : nil,
                      onBlur: field.id == "mailbox_other_email" ? { handleMailboxOtherEmailBlur() } : nil,
                      onChange: field.id == "mailbox_other_email"
-                        ? { handleMailboxTextChange($0) } : nil)
+                        ? { handleMailboxTextChange($0) } : nil,
+                     disabled: field.id == "save_smtp" && (mailboxText["smtp_password"] ?? "").isEmpty
+                        || field.id == "save_imap" && (mailboxText["imap_password"] ?? "").isEmpty)
     }
 
     private func saveMailbox() {
@@ -855,6 +900,7 @@ struct WalkthroughView: View {
                      textValue: profileBinding(field),
                      toggleValue: Binding(get: { profileToggles[field.id] ?? field.defOn },
                                           set: { profileToggles[field.id] = $0 }),
+                     clearable: ["alias_domain", "city", "region", "country"].contains(field.id),
                      labelAbove: true, helpOverride: field.id == "region" ? RegionPrompt.help(for: profileText["country"] ?? "") : helpOverride,
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: profileText["country"] ?? "") : nil,
                      subdivisionOptions: field.id == "region" ? Subdivisions.options(for: profileText["country"] ?? "") : nil)
