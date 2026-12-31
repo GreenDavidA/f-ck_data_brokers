@@ -78,15 +78,27 @@ struct ToolResult {
     var ok: Bool { status == 0 }
 }
 
+/// How a run is actually started: the real `Process` runner by default.
+/// Tests inject a fake that records the call and returns a canned result,
+/// so `run()`'s plumbing — what is piped, what is logged, what is
+/// redacted — can be pinned without launching the CLI.
+typealias ToolExecutor = @Sendable (_ program: [String], _ arguments: [String],
+                                    _ environment: [String: String], _ stdin: String?) async -> ToolResult
+
 @MainActor
 final class Tool: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var logLines: [String] = []
 
     let config: Config
+    private let executor: ToolExecutor
 
-    init(config: Config) {
+    init(config: Config, executor: ToolExecutor? = nil) {
         self.config = config
+        self.executor = executor ?? { program, arguments, environment, stdin in
+            await Tool.execute(program: program, arguments: arguments,
+                               environment: environment, stdin: stdin)
+        }
         logLines = AppLog.readTail(config.appLogFile, limit: AppLog.maxLines)
     }
 
@@ -102,8 +114,8 @@ final class Tool: ObservableObject {
         busy = true
         defer { busy = false }
         say(AppLog.redact("$ " + arguments.joined(separator: " "), secrets: secrets))
-        let result = await Self.execute(program: config.program, arguments: arguments,
-                                        environment: Self.environment(home: config.fdbHome), stdin: stdin)
+        let result = await executor(config.program, arguments,
+                                    Self.environment(home: config.fdbHome), stdin)
         AppLog.logRun(arguments, status: result.status)
         for line in (result.out + result.err).split(separator: "\n", omittingEmptySubsequences: true) {
             say(AppLog.redact("  " + line, secrets: secrets))
