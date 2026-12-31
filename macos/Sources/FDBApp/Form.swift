@@ -102,7 +102,7 @@ enum BrokerKinds {
         "other": "other — sell data in another way",
         "unsorted": "unsorted — not settled from the company's own pages yet",
     ]
-    static let help = "A kind is what a company does with people's data. Leave blank to write to every kind."
+    static let help = "A kind is what a company does with people's data (for example, people-search: look people up by name, phone or address). Picking one writes only to companies of that kind; blank writes to every kind. The limit applies within the kind picked."
 }
 
 /// The region field's label and help, once the country is known: the one
