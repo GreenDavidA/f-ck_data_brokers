@@ -46,7 +46,7 @@ four screens), in `Navigation.swift`:
 **Get started** — Your details (`setup`; place is a picker over the embedded `laws.PLACES` keys),
 Mailbox (`setup --mail …`; refuses before a profile, `clear` excepted; Remember → Keychain),
 Download the list (`brokers`), Write letters (`letters`; one-time warning answered inline),
-Send what is waiting (`send`; `--json`, and the warning shows as a banner only),
+Send what is waiting (`send`; the warning shows as a banner only),
 Record sent by hand (`sent`), Review & send a regional batch (`optout-all`; answers box starts empty).
 
 **Manage requests** — Check inbox (`inbox`), Answer a reply (`reply`; paste until a lone dot, or a file),
@@ -60,14 +60,14 @@ company, Correct a broker, Skip brokers, Phone company, App platforms, Browser o
 **› Letter helpers** — Blank opt-out template. **› See & share** — Status, Teach a misread, Share your
 rules, Every request on one line, More privacy steps.
 
-**This Mac** — Schedule (raw plist "Current" card, DatePicker, `--limit` 0–200 always passed; "Run now"
-is `schedule run`) and Log (two sections: app-driven runs from `fdb-app.log`, scheduled runs as a raw,
-never-parsed tail of `auto.log`).
+**This Mac** — Schedule (written by the app itself: it builds the LaunchAgent plist and drives
+`launchctl`; raw plist "Current" card, DatePicker, `--limit` 0–200 always passed) and Log (two sections:
+app-driven runs from `fdb-app.log`, scheduled runs as a raw, never-parsed tail of `auto.log`).
 
 **Dashboard** — reads `state.json` every 5 seconds: topline state-phrase chips and stance chips, an
 action stack of widgets over raw facts (warning gate, held addresses, set-aside replies, chase, send
 queue, forms, bounced, scheduling and mailbox gaps, no list), quick actions running bare
-`auto --json` / `inbox --json` (the latter once `mail.json` exists), the "All quiet" line only when the
+`auto` / `inbox` (the latter once `mail.json` exists), the "All quiet" line only when the
 stack is empty and a plist exists, and the CLI's footer note. Decoder counts mirror
 `tracker.waiting_for_reply` / `records.forms_waiting` / `tracker.request_states`; `regions.allowed`
 is not re-derived — a documented limitation.

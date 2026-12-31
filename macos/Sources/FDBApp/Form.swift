@@ -54,7 +54,7 @@ struct Screen: Identifiable {
     let build: (Values, Facts) -> Run
     /// Says why not to run, when the answer would only be rejected by the tool after some typing.
     var check: (Values) -> String? = { _ in nil }
-    /// The command answers with --json; let its result post a notification.
+    /// Let the before/after record diff post a notification.
     var notifies = false
     /// Refuse to run before a profile exists (D11: Mailbox). A `provider` value of "clear" is exempt,
     /// as the CLI allows `setup --mail clear` without a profile.
@@ -773,12 +773,18 @@ struct ScreenView: View {
             .compactMap { text[$0.id] }.filter { !$0.isEmpty }
         lastRun = "Running: " + built.argv.joined(separator: " ")
         lastOK = false
+        let before = currentSummary
         Task {
             let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
             lastOK = result.ok
             lastRun = result.ok ? "Done — its words are in the Log." : "It stopped (exit \(result.status)) — its words are in the Log."
-            if screen.notifies { Notify.fromRoutines(result, tool: tool) }
             records.refresh()
+            if screen.notifies { Notify.fromRun(before: before, after: currentSummary, result: result) }
         }
+    }
+
+    private var currentSummary: Summary? {
+        if case .loaded(let summary) = records.load { return summary }
+        return nil
     }
 }

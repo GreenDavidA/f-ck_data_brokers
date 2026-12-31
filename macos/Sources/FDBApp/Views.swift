@@ -105,7 +105,7 @@ struct ContentView: View {
         case "log":
             LogView(tool: tool, config: config)
         case "schedule":
-            ScheduleView(tool: tool, config: config, navigate: { selection = $0 })
+            ScheduleView(config: config, navigate: { selection = $0 })
         case "":
             ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
                                    description: Text("Pick something from the list."))
@@ -249,10 +249,12 @@ struct DashboardView: View {
     }
 
     private func runQuick(_ argv: [String]) {
+        let before: Summary? = if case .loaded(let summary) = records.load { summary } else { nil }
         Task {
             let result = await tool.run(argv)
-            Notify.fromRoutines(result, tool: tool)
             records.refresh()
+            let after: Summary? = if case .loaded(let summary) = records.load { summary } else { nil }
+            Notify.fromRun(before: before, after: after, result: result)
         }
     }
 }
@@ -289,7 +291,6 @@ struct QuickActionsCluster: View {
 }
 
 struct ScheduleView: View {
-    @ObservedObject var tool: Tool
     @ObservedObject var config: Config
     let navigate: (String) -> Void
 
@@ -341,13 +342,12 @@ struct ScheduleView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Stepper("New letters each run: \(limit) (0–200)", value: $limit, in: 0...200)
                 HStack {
-                    Button("Install") { Task { await install() } }
+                    Button("Install") { install() }
                         .buttonStyle(.borderedProminent)
-                    Button("Status") { Task { await status() } }
-                    Button("Run now") { Task { await runNow() } }
+                    Button("Status") { status() }
+                    Button("Run now") { runNow() }
                     Button("Remove", role: .destructive) { confirmRemove = true }
                 }
-                .disabled(tool.busy)
                 Text("Runs \"auto\" as you, at the set time, whether or not this app is open. Its words go to auto.log beside your records.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -358,7 +358,7 @@ struct ScheduleView: View {
         .formStyle(.grouped)
         .navigationTitle("Schedule")
         .confirmationDialog("Remove the schedule?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { Task { await remove() } }
+            Button("Remove", role: .destructive) { remove() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The LaunchAgent is uninstalled. Nothing will run on its own until you install it again.")
@@ -376,27 +376,23 @@ struct ScheduleView: View {
         current = ScheduleFacts.load(fromPath: config.plistFile)
     }
 
-    private func install() async {
-        lastStatus = text(await tool.run(ScheduleFacts.installArguments(at: atString, every: mode == 1 ? every : 0,
-                                                                        send: sendMail, inbox: readInbox, limit: limit)))
+    private func install() {
+        lastStatus = Schedule.install(config: config, at: atString, everyHours: mode == 1 ? every : 0,
+                                      send: sendMail, inbox: readInbox, limit: limit)
         refreshCurrent()
     }
 
-    private func status() async {
-        lastStatus = text(await tool.run(["schedule", "status"]))
+    private func status() {
+        lastStatus = Schedule.status(config: config)
     }
 
-    private func runNow() async {
-        lastStatus = text(await tool.run(["schedule", "run"]))
+    private func runNow() {
+        lastStatus = Schedule.runNow(config: config)
     }
 
-    private func remove() async {
-        lastStatus = text(await tool.run(["schedule", "remove"]))
+    private func remove() {
+        lastStatus = Schedule.remove(config: config)
         refreshCurrent()
-    }
-
-    private func text(_ result: ToolResult) -> String {
-        (result.out + result.err).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

@@ -1,4 +1,7 @@
-// A run that found something worth knowing says so outside the window: new replies, a refusal, a stopped schedule.
+// A run that found something worth knowing says so outside the window: new
+// replies, a refusal, a stopped run. The CLI has no --json for the app to
+// read, so notifications come from the records themselves: the Summary
+// before the run against the Summary after it, raw counts only.
 
 import UserNotifications
 
@@ -15,27 +18,41 @@ enum Notify {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
-    /// What a --json result of auto or inbox means to the person: the counts worth a sound and a word.
-    static func fromRoutines(_ result: ToolResult, tool: Tool) {
-        guard let json = result.json else {
-            if !result.ok {
-                let firstLine = result.err.split(separator: "\n").first.map(String.init) ?? "it said why in its words"
-                post(title: "A run stopped", body: String(firstLine.prefix(160)))
-            }
+    /// What changed between two record snapshots, as (title, body) pairs
+    /// worth a notification. Pure counting over raw facts — no CLI
+    /// judgment is re-derived here.
+    nonisolated static func changes(before: Summary, after: Summary) -> [(title: String, body: String)] {
+        var result: [(title: String, body: String)] = []
+        let sent = after.sentCount - before.sentCount
+        let refused = after.refusedCount - before.refusedCount
+        if sent > 0 || refused > 0 {
+            result.append((sent > 0 && refused > 0
+                ? "\(sent) letters sent, \(refused) refused"
+                : (sent > 0 ? "\(sent) letters sent" : "\(refused) refused"),
+                "Open the app to see what the server said."))
+        }
+        let replies = after.answerMailCount - before.answerMailCount
+        if replies > 0 {
+            result.append(("\(replies) new broker \(replies == 1 ? "reply" : "replies")",
+                           "Open the app to read what they said and answer."))
+        }
+        if after.unreadNotices > before.unreadNotices {
+            result.append(("A run needs you", "Open the app to see what stopped."))
+        }
+        return result
+    }
+
+    /// After a run: refresh first, then compare. A failed run says why
+    /// in its first error line, as before.
+    static func fromRun(before: Summary?, after: Summary?, result: ToolResult) {
+        if !result.ok {
+            let firstLine = result.err.split(separator: "\n").first.map(String.init) ?? "it said why in its words"
+            post(title: "A run stopped", body: String(firstLine.prefix(160)))
             return
         }
-        if let replies = json["replies"] as? [[String: Any]], !replies.isEmpty {
-            post(title: "\(replies.count) new broker \(replies.count == 1 ? "reply" : "replies")", body: "Open the app to read what they said and answer.")
-        }
-        if let notes = json["notes"] as? [String] {
-            for note in notes where note.contains("was not read") || note.contains("Nothing was sent") {
-                post(title: "A scheduled run needs you", body: String(note.prefix(160)))
-                break
-            }
-        }
-        if let sent = json["sent"] as? [String], let refused = json["refused"] as? [[String: Any]], !refused.isEmpty {
-            tool.say("Notification: \(sent.count) sent, \(refused.count) refused.")
-            post(title: "\(sent.count) letters sent, \(refused.count) refused", body: "Open the app to see what the server said.")
+        guard let before, let after else { return }
+        for change in changes(before: before, after: after) {
+            post(title: change.title, body: change.body)
         }
     }
 }

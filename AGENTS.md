@@ -49,11 +49,12 @@ Working rules and technical context for coding agents in this repository.
 ```bash
 python3 fuck_data_brokers.py              # the paged menu (no arguments)
 python3 fuck_data_brokers.py status       # one command
-python3 fuck_data_brokers.py auto --json  # structured output where offered (auto, inbox, send)
+python3 fuck_data_brokers.py auto --send --inbox   # the whole routine
 ```
 
-Scheduling is macOS-only: `schedule install` puts a LaunchAgent on the Mac's
-own schedule. Its output goes to `auto.log` beside the records.
+Scheduling is macOS-only and lives in the app: its Schedule screen builds
+the LaunchAgent plist itself and drives `launchctl`. Its output goes to
+`auto.log` beside the records.
 
 ## Branch topology and sync
 
@@ -63,8 +64,9 @@ own schedule. Its output goes to `auto.log` beside the records.
 - `upstream` — gary23w's repo, fetch-only.
 - Sync ritual: Sync-fork the fork's `main` on GitHub, fetch `origin`, merge
   `origin/main` into `personal`. `personal` is never pushed to the fork's
-  `main`. Rerere is enabled; the only files a sync can conflict in are the two
-  registered exceptions (`cli.py`, `commands.py`).
+  `main`. With no upstream files modified, a sync should merge cleanly;
+  any conflict means a personal-only file was touched upstream — stop and
+  ask before resolving it.
 
 ## Testing
 
@@ -127,9 +129,10 @@ Applications → right-click > Open.
   specific action.** Finding a bug is not consent. Registering a candidate in
   `docs/upstream-contributions.md` is not consent.
 - Never push to the fork's `main`.
-- Never modify upstream files. The two registered exceptions (`schedule` and
-  `--json` registrations in `cli.py` / `commands.py`) are the only files a sync
-  can conflict in. Anything else that seems to need an upstream-file edit is a
+- Never modify upstream files — no exceptions. `src/fuck_data_brokers/`
+  stays byte-identical to upstream; features the app needs are wrapped
+  app-side (the schedule is written by Swift, notifications diff the
+  records). Anything that seems to need an upstream-file edit is a
   stop-and-ask.
 - The app is **read-only** toward the tool's data: never write `state.json`,
   `mail.json`, records, drafts, or `auto.log`. New app-owned files are fine;
@@ -145,7 +148,8 @@ Applications → right-click > Open.
 - `state.json` is decoded defensively (see Code style).
 - Scheduled runs happen under launchd with the app possibly closed; the app's
   visibility into them is pull-based (records + `auto.log` tail), and
-  notifications only fire for app-driven `--json` runs.
+  notifications only fire for app-driven runs, from the before/after
+  record diff.
 
 ## Design process
 

@@ -8,8 +8,8 @@ enum ReplyScreens {
     static let inbox = Screen(
         id: "inbox", title: "Check inbox",
         blurb: "Read the brokers' replies straight from your own mailbox; it only looks. New replies post a notification.",
-        fields: [Field(id: "json", label: "Answer as JSON", kind: .toggle, defOn: true)],
-        build: { v, _ in Run(argv: v.on("json") ? ["inbox", "--json"] : ["inbox"]) },
+        fields: [],
+        build: { _, _ in Run(argv: ["inbox"]) },
         notifies: true)
 
     static let reply = Screen(
@@ -123,8 +123,8 @@ enum SeeScreens {
         id: "status", title: "Status",
         blurb: "Where things stand, as the tool tells it. The Dashboard shows the same records more kindly; "
             + "this is the raw answer.",
-        fields: [Field(id: "json", label: "Answer as JSON", kind: .toggle, defOn: true)],
-        build: { v, _ in Run(argv: v.on("json") ? ["status", "--json"] : ["status"]) })
+        fields: [],
+        build: { _, _ in Run(argv: ["status"]) })
 
     static let more = Screen(
         id: "more", title: "More privacy steps",

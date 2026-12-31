@@ -524,10 +524,11 @@ struct WalkthroughView: View {
         let built = screen.build(values, records.facts)
         let secrets = screen.fields.filter { $0.kind == .secret }
             .compactMap { inlineText[$0.id] }.filter { !$0.isEmpty }
+        let before = summary
         Task {
             let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
-            if screen.notifies { Notify.fromRoutines(result, tool: tool) }
             records.refresh()
+            if screen.notifies { Notify.fromRun(before: before, after: summary, result: result) }
             if result.ok, let summary, step.isDone(summary: summary, mail: mail) {
                 selectedStep = stepIndex + 1 < WalkthroughStep.allCases.count
                     ? WalkthroughStep.allCases[stepIndex + 1] : nil

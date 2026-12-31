@@ -14,7 +14,7 @@ from pathlib import Path
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, cast
 
-from . import VERSION, addresses, batch, cloudmail, coverage, errors, formcheck, inbound, kinds, laws, mailsettings, outbound, pages, person, prompts, records, regions, registry, replies, roster, schedule, storage, telecom, templates, tracker
+from . import VERSION, addresses, batch, cloudmail, coverage, errors, formcheck, inbound, kinds, laws, mailsettings, outbound, pages, person, prompts, records, regions, registry, replies, roster, storage, telecom, templates, tracker
 from .shapes import Profile, State
 
 
@@ -503,7 +503,7 @@ def do_optout_all(state: State, preview: bool = False, everyone: bool = False) -
         print('Drafts saved. Nothing sent. Run "optout-all" again to send these together.\n  ' + result['send_page'])
 
 
-def do_send(state: State, limit: int = 20, as_json: bool = False) -> None:
+def do_send(state: State, limit: int = 20) -> None:
     person.need_profile(state)
     queue = tracker.send_queue(state, limit)
     allow_new = not tracker.needs_letters_warning(state)
@@ -524,14 +524,6 @@ def do_send(state: State, limit: int = 20, as_json: bool = False) -> None:
         done = deliver(state, limit, allow_new)
     refused = [line for line in done if tracker.REFUSED in line]
     done = [line for line in done if line not in refused]
-    if as_json:
-        parsed = []
-        for line in refused:
-            ref, _, why = line.partition(tracker.REFUSED)
-            parsed.append({'ref': ref, 'why': why.rstrip(')')})
-        print(json.dumps({'sent': done, 'refused': parsed, 'declined_new': declined_new, 'held_new': held_new,
-                          'waiting_to_send': len(records.unsent(state)), 'held_for_review': tracker.held(state)}))
-        return
     if refused:
         print('Not sent: ' + ', '.join(refused))
     if done:
@@ -610,17 +602,13 @@ def do_chase(state: State) -> None:
         print('\n' + item['broker'] + ' ' + item['why'] + '.\nComplain to ' + item['regulator'] + '. ' + item['how'] + '\nInclude: ' + item['include'])
 
 
-def do_inbox(state: State, as_json: bool = False) -> None:
+def do_inbox(state: State) -> None:
     missing = []
     if mailsettings.load(person.need_profile(state)).get('transport') in cloudmail.PROVIDERS:
         found = inbound.inbox(state, missing=missing, interactive=True)
     else:
         inbound.imap_host(state['profile'])
         found = inbound.inbox(state, mail_password(state['profile'], 'IMAP'), missing=missing)
-    if as_json:
-        aside = state.pop('to_read', []) if state.get('to_read') else []
-        print(json.dumps({'replies': found, 'missing': missing, 'set_aside': aside}))
-        return
     print('\n\n'.join(item['broker'] + ': ' + item['meaning'] for item in found) or 'No new replies.')
     if state.get('to_read'):
         print('\nSet aside by an earlier run, for you to read in your mailbox:\n' + '\n'.join(state.pop('to_read')))
@@ -966,32 +954,6 @@ def apps_menu(state: State) -> None:
         do_apps(state, off=choice == 'off', on=choice == 'on')
 
 
-def do_schedule(state: State, action: str = 'status', at: str = '09:00', every: int = 0, send: bool = False, inbox: bool = False, limit: int = 20) -> None:
-    """Put "auto" on the Mac's own schedule as a LaunchAgent, show it, run it now, or take it down."""
-    action = str(action or 'status').lower()
-    if action not in ('install', 'status', 'run', 'remove'):
-        raise errors.Oops('Use "schedule install", "schedule status", "schedule run" or "schedule remove".')
-    if action == 'status':
-        prompts.show(schedule.status())
-        return
-    person.need_profile(state)
-    if action == 'remove':
-        schedule.remove()
-        print('The schedule is taken down. Nothing runs on its own now; "auto" still works whenever you run it.')
-        return
-    extra = ['--limit', str(limit)] + (['--send'] if send else []) + (['--inbox'] if inbox else [])
-    if action == 'run':
-        schedule.run_now()
-        print('Started a run now. Its words go to ' + str(schedule.log_path()) + '; check with "schedule status".')
-        return
-    path = schedule.install(extra, at, every)
-    print('Installed the schedule at ' + str(path))
-    print('Each run writes "auto' + (' --send' if send else '') + (' --inbox' if inbox else '') + '" and its words go to ' + str(schedule.log_path()) + '.')
-    if send:
-        print('For a scheduled run to sign in, run "setup --mail smtp --remember" so the app password goes to your Keychain, '
-              'or set FDB_SMTP_PASS for the run. Without one, a run writes letters and holds them.')
-
-
 def do_noid(state: State, ref: str) -> None:
     result = tracker.form_demands_id(state, ref)
     print('\n' + result['broker'] + ': ' + result['meaning'])
@@ -1024,11 +986,8 @@ def do_checkform(state: State, ref: str, url: str = '') -> None:
             print('  ' + mark.ljust(19) + '  ' + field['label'] + ('  (' + field['asks'] + ')' if field['asks'] else ''))
 
 
-def do_auto(state: State, limit: int, send: bool, read: bool, as_json: bool = False) -> None:
+def do_auto(state: State, limit: int, send: bool, read: bool) -> None:
     done = tracker.routine(state, limit, send, read)
-    if as_json:
-        print(json.dumps(done))
-        return
     for label, value, page in [('Brokers new to the list: ', done['new_brokers'], None), ('Letters written:         ', done['letters_written'], None), ('Reminders written:       ', done['reminders_written'], None),
                                ('Sent:                    ', sum('(bounced' not in s and tracker.REFUSED not in s for s in done['sent']), None), ('Waiting for you to send: ', done['waiting_to_send'], 'send_page'), ('Forms waiting for you:   ', done['forms_waiting'], 'forms_page')]:
         print(label + str(value) + ('   ' + done[page] if page and value else ''))

@@ -228,61 +228,6 @@
    ]
   },
   {
-   "name": "schedule",
-   "help": "put \"auto\" on the Mac's own schedule (launchd): install it, see it, run it now, or take it down",
-   "handler": "commands.do_schedule",
-   "json_output": false,
-   "inputs": [
-    {
-     "arg": "action",
-     "control": "choice",
-     "positional": true,
-     "dest": "action",
-     "choices": [
-      "install",
-      "status",
-      "run",
-      "remove"
-     ],
-     "default": "status",
-     "nargs": "?"
-    },
-    {
-     "arg": "--at",
-     "control": "text",
-     "dest": "at",
-     "default": "09:00",
-     "help": "time of day for the daily run, HH:MM in 24-hour time (default 09:00)"
-    },
-    {
-     "arg": "--every",
-     "control": "number",
-     "dest": "every",
-     "default": 0,
-     "help": "run every N hours instead of daily"
-    },
-    {
-     "arg": "--send",
-     "control": "toggle",
-     "dest": "send",
-     "help": "each run also sends the letters waiting"
-    },
-    {
-     "arg": "--inbox",
-     "control": "toggle",
-     "dest": "inbox",
-     "help": "each run also reads replies from your mailbox"
-    },
-    {
-     "arg": "--limit",
-     "control": "number",
-     "dest": "limit",
-     "default": 20,
-     "help": "how many new letters each run (default 20)"
-    }
-   ]
-  },
-  {
    "name": "telecom",
    "help": "your phone company in the US or Canada: stop it selling, sharing and marketing with your data",
    "handler": "commands.do_telecom",
@@ -606,19 +551,13 @@
    "name": "send",
    "help": "send the drafts from your own mailbox",
    "handler": "commands.do_send",
-   "json_output": true,
+   "json_output": false,
    "inputs": [
     {
      "arg": "--limit",
      "control": "number",
      "dest": "limit",
      "default": 20
-    },
-    {
-     "arg": "--json",
-     "control": "toggle",
-     "dest": "json",
-     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
     }
    ]
   },
@@ -759,7 +698,7 @@
    "name": "auto",
    "help": "the whole routine in one command; put it on a schedule",
    "handler": "commands.do_auto",
-   "json_output": true,
+   "json_output": false,
    "inputs": [
     {
      "arg": "--limit",
@@ -779,12 +718,6 @@
      "control": "toggle",
      "dest": "inbox",
      "help": "also read replies from your mailbox"
-    },
-    {
-     "arg": "--json",
-     "control": "toggle",
-     "dest": "json",
-     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
     }
    ]
   },
@@ -792,15 +725,8 @@
    "name": "inbox",
    "help": "read the brokers' replies straight from your own mailbox; it only looks",
    "handler": "commands.do_inbox",
-   "json_output": true,
-   "inputs": [
-    {
-     "arg": "--json",
-     "control": "toggle",
-     "dest": "json",
-     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
-    }
-   ]
+   "json_output": false,
+   "inputs": []
   },
   {
    "name": "update",
@@ -820,15 +746,8 @@
    "name": "status",
    "help": "where things stand",
    "handler": null,
-   "json_output": true,
-   "inputs": [
-    {
-     "arg": "--json",
-     "control": "toggle",
-     "dest": "json",
-     "help": "print the result as one JSON object for another program to read; if it fails, plain words instead"
-    }
-   ]
+   "json_output": false,
+   "inputs": []
   },
   {
    "name": "more",
@@ -1094,7 +1013,7 @@
    "function": "send_menu",
    "prompts": [
     {
-     "at": "commands.py:561",
+     "at": "commands.py:553",
      "via": "ask",
      "control": "text",
      "text": "'\\n' + question + ' (y/N)'",
@@ -1103,7 +1022,7 @@
      "skip_if": "prompts.ask('\\n' + question + ' (y/N)').lower() in ('y', 'yes')"
     },
     {
-     "at": "commands.py:562",
+     "at": "commands.py:554",
      "via": "ask",
      "control": "text",
      "text": "Which ones? Their references, with spaces between them (Enter for every letter on your send page)",
@@ -1118,7 +1037,7 @@
    "function": "do_reply",
    "prompts": [
     {
-     "at": "commands.py:584",
+     "at": "commands.py:576",
      "via": "ask",
      "control": "text",
      "text": "'Which request is this about? Type its number, or the req-... reference' if maybe else                              'Which request is this about (the req-... re",
@@ -1127,7 +1046,7 @@
      "skip_if": "not ref and not replies.find_ref(state, text) and text.strip()"
     },
     {
-     "at": "commands.py:586",
+     "at": "commands.py:578",
      "via": "menu_number",
      "control": "menu",
      "text": "answer",
@@ -1142,7 +1061,7 @@
    "function": "do_telecom",
    "prompts": [
     {
-     "at": "commands.py:647",
+     "at": "commands.py:635",
      "via": "ask",
      "control": "text",
      "text": "'The phone number you have with ' + name + ', so it can find your account (Enter to leave it out)'",
@@ -1157,7 +1076,7 @@
    "function": "do_password",
    "prompts": [
     {
-     "at": "commands.py:780",
+     "at": "commands.py:768",
      "via": "read_prompt",
      "control": "secret",
      "text": "Password (Enter to skip): ",
@@ -1171,7 +1090,7 @@
    "function": "do_business",
    "prompts": [
     {
-     "at": "commands.py:904",
+     "at": "commands.py:892",
      "via": "ask",
      "control": "text",
      "text": "Write to them? (y/n, Enter to leave it as it is)",
@@ -1186,7 +1105,7 @@
    "function": "do_registered",
    "prompts": [
     {
-     "at": "commands.py:915",
+     "at": "commands.py:903",
      "via": "ask",
      "control": "text",
      "text": "Write only to registered brokers? (y/n, Enter to leave it as it is)",
@@ -1201,7 +1120,7 @@
    "function": "apps_menu",
    "prompts": [
     {
-     "at": "commands.py:964",
+     "at": "commands.py:952",
      "via": "ask",
      "control": "text",
      "text": "Allow writing to app-* platforms when named with --match? (y/n, Enter to leave it as it is)",
@@ -1215,7 +1134,7 @@
    "function": "do_form_problem",
    "prompts": [
     {
-     "at": "commands.py:1003",
+     "at": "commands.py:965",
      "via": "ask",
      "control": "text",
      "text": "Request reference (req-...)",
@@ -1223,7 +1142,7 @@
      "function": "do_form_problem"
     },
     {
-     "at": "commands.py:1005",
+     "at": "commands.py:967",
      "via": "ask",
      "control": "text",
      "text": "Type broken for a failed form or verification link, details to decline extra information, or retry to resume",

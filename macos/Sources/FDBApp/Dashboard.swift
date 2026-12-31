@@ -99,11 +99,11 @@ enum DashboardModel {
         return "All quiet — \(summary.waiting) requests sent and waiting. The Mac checks your mailbox \(when)."
     }
 
-    /// Quick actions (D10): bare `auto --json` always; bare `inbox --json` only once mail.json exists.
+    /// Quick actions (D10): bare `auto` always; bare `inbox` only once mail.json exists.
     static func quickActions(mail: MailFacts) -> [(id: String, title: String, argv: [String])] {
-        var actions = [(id: "auto", title: "Run a round now", argv: ["auto", "--json"])]
+        var actions = [(id: "auto", title: "Run a round now", argv: ["auto"])]
         if mail.exists {
-            actions.append((id: "inbox", title: "Check inbox now", argv: ["inbox", "--json"]))
+            actions.append((id: "inbox", title: "Check inbox now", argv: ["inbox"]))
         }
         return actions
     }

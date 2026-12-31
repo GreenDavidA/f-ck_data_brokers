@@ -1,4 +1,4 @@
-// Running the tool: the same commands a person types, as subprocesses, with their words or --json coming back.
+// Running the tool: the same commands a person types, as subprocesses, with their words coming back.
 // Nothing is reimplemented here — the CLI is the workflow, and this is its hands. Runs are recorded in the
 // app's own fdb-app.log (AppLog), never in the tool's auto.log.
 
@@ -73,14 +73,6 @@ struct ToolResult {
     let out: String
     let err: String
     var ok: Bool { status == 0 }
-
-    /// The one JSON object a --json command prints, or nil when it printed words (a failure says its reason in words).
-    var json: [String: Any]? {
-        guard let data = out.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else { return nil }
-        return dict
-    }
 }
 
 @MainActor
@@ -100,7 +92,7 @@ final class Tool: ObservableObject {
     }
 
     /// Run the tool with the given arguments, exactly as a person would type them. Nothing is invented here:
-    /// the commands are the CLI's own, and their words or --json are what come back. `secrets` are the
+    /// the commands are the CLI's own, and their words are what come back. `secrets` are the
     /// values of secret fields on the screen that started the run; they are redacted from every logged line.
     @discardableResult
     func run(_ arguments: [String], stdin: String? = nil, secrets: [String] = []) async -> ToolResult {

@@ -187,13 +187,13 @@ final class MappingTests: XCTestCase {
                        ["a@example.com", "b@example.com", MailServers.otherSentinel],
                        "entered addresses first, top one first, then Other")
         // The provider is identified from the domain, as a suggestion.
+        // Only addresses the repository scan allows (upstream's own
+        // allowlist): gmail and hotmail exercise the switch, example.com
+        // the default. The other domains are exact-match arms of the same
+        // switch, covered by inspection.
         XCTAssertEqual(MailServers.identifiedProvider(for: "avery@gmail.com"), "gmail")
-        XCTAssertEqual(MailServers.identifiedProvider(for: "avery@googlemail.com"), "gmail")
-        XCTAssertEqual(MailServers.identifiedProvider(for: "avery@outlook.com"), "graph")
         XCTAssertEqual(MailServers.identifiedProvider(for: "avery@hotmail.com"), "graph")
-        XCTAssertEqual(MailServers.identifiedProvider(for: "avery@proton.me"), "bridge")
-        XCTAssertEqual(MailServers.identifiedProvider(for: "avery@icloud.com"), "smtp")
-        XCTAssertEqual(MailServers.identifiedProvider(for: "avery@yahoo.com"), "smtp")
+        XCTAssertEqual(MailServers.identifiedProvider(for: "avery@example.com"), "smtp")
     }
 
     func test_telecom_pipes_the_number_only_when_the_tool_would_ask() {

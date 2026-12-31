@@ -1,4 +1,4 @@
-// Raw LaunchAgent-plist facts only, read the way schedule.status() reads them: installed?, daily HH:MM or
+// Raw LaunchAgent-plist facts only, read the way Schedule.status reads them: installed?, daily HH:MM or
 // every N hours, and the auto flags the plist carries. launchd state (loaded?, last exit code) is not
 // re-derived here — the Schedule screen shows the CLI's own `schedule status` words for that.
 
@@ -42,13 +42,4 @@ struct ScheduleFacts: Equatable {
         FileManager.default.fileExists(atPath: path)
     }
 
-    /// The Schedule screen's install argument list (D7): --limit is always passed, clamped to 0...200.
-    static func installArguments(at: String, every: Int, send: Bool, inbox: Bool, limit: Int) -> [String] {
-        var arguments = ["schedule", "install"]
-        if every > 0 { arguments += ["--every", String(every)] } else { arguments += ["--at", at] }
-        if send { arguments.append("--send") }
-        if inbox { arguments.append("--inbox") }
-        arguments += ["--limit", String(min(max(limit, 0), 200))]
-        return arguments
-    }
 }

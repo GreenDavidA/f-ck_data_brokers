@@ -39,12 +39,27 @@ final class InfraTests: XCTestCase {
         XCTAssertNil(ScheduleFacts.parse(Data("not a plist".utf8)))
     }
 
-    func test_schedule_install_arguments_always_pass_limit_clamped() {
-        XCTAssertEqual(ScheduleFacts.installArguments(at: "09:00", every: 0, send: true, inbox: true, limit: 20),
-                   ["schedule", "install", "--at", "09:00", "--send", "--inbox", "--limit", "20"])
-        XCTAssertEqual(ScheduleFacts.installArguments(at: "09:00", every: 6, send: false, inbox: false, limit: 999),
-                   ["schedule", "install", "--every", "6", "--limit", "200"], "D7: --limit always, clamped 0–200")
-        XCTAssertEqual(ScheduleFacts.installArguments(at: "09:00", every: 0, send: false, inbox: false, limit: -3).last, "0")
+    func test_schedule_extra_arguments_always_pass_limit_clamped() {
+        XCTAssertEqual(Schedule.extraArguments(send: true, inbox: true, limit: 20),
+                   ["--limit", "20", "--send", "--inbox"])
+        XCTAssertEqual(Schedule.extraArguments(send: false, inbox: false, limit: 999),
+                   ["--limit", "200"], "D7: --limit always, clamped 0–200")
+        XCTAssertEqual(Schedule.extraArguments(send: false, inbox: false, limit: -3), ["--limit", "0"])
+    }
+
+    func test_schedule_plist_builds_daily_and_interval() {
+        let daily = Schedule.buildPlist(programArguments: ["/usr/bin/python3", "/x/fuck_data_brokers.py", "auto"],
+                                        at: "09:05", everyHours: 0, logPath: "/tmp/auto.log")
+        XCTAssertEqual(daily["Label"] as? String, "dev.databrokers.fdb-auto")
+        XCTAssertEqual(daily["StandardOutPath"] as? String, "/tmp/auto.log")
+        XCTAssertEqual(daily["StartCalendarInterval"] as? [String: Int], ["Hour": 9, "Minute": 5])
+        XCTAssertNil(daily["StartInterval"])
+        let interval = Schedule.buildPlist(programArguments: ["python3", "-m", "fuck_data_brokers", "auto"],
+                                           at: "09:00", everyHours: 4, logPath: "/tmp/auto.log")
+        XCTAssertEqual(interval["StartInterval"] as? Int, 14400)
+        XCTAssertNil(interval["StartCalendarInterval"])
+        XCTAssertNil(Schedule.parseAt("25:00"))
+        XCTAssertEqual(Schedule.parseAt("09:05")?.hour, 9)
     }
 
     func test_mail_facts_read_only_existence_and_remember() throws {

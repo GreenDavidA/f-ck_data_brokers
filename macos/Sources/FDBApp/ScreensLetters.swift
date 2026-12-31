@@ -137,13 +137,8 @@ enum LetterScreens {
             + "Mailbox screen. Answer the first-time letters warning once on the Write letters screen, and it is never asked again.",
         fields: [
             Field(id: "limit", label: "How many letters", kind: .number, def: "20"),
-            Field(id: "json", label: "Answer as JSON (for the summary and notifications)", kind: .toggle, defOn: true),
         ],
-        build: { v, _ in
-            var argv = ["send", "--limit", v.v("limit")]
-            if v.on("json") { argv.append("--json") }
-            return Run(argv: argv)
-        },
+        build: { v, _ in Run(argv: ["send", "--limit", v.v("limit")]) },
         check: { v in Int(v.v("limit")) == nil ? "The limit must be a whole number." : nil },
         notifies: true)
 
@@ -155,13 +150,11 @@ enum LetterScreens {
             Field(id: "limit", label: "New letters each run", kind: .number, def: "20"),
             Field(id: "send", label: "Also send", kind: .toggle, defOn: true),
             Field(id: "inbox", label: "Also read the inbox", kind: .toggle, defOn: true),
-            Field(id: "json", label: "Answer as JSON", kind: .toggle, defOn: true),
         ],
         build: { v, _ in
             var argv = ["auto", "--limit", v.v("limit")]
             if v.on("send") { argv.append("--send") }
             if v.on("inbox") { argv.append("--inbox") }
-            if v.on("json") { argv.append("--json") }
             return Run(argv: argv)
         },
         check: { v in Int(v.v("limit")) == nil ? "The limit must be a whole number." : nil },

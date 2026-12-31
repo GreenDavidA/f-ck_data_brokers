@@ -64,9 +64,9 @@ final class DashboardTests: XCTestCase {
     }
 
     func test_quick_actions_are_bare_and_inbox_needs_mail_json() {
-        XCTAssertEqual(DashboardModel.quickActions(mail: MailFacts()).map(\.argv), [["auto", "--json"]])
+        XCTAssertEqual(DashboardModel.quickActions(mail: MailFacts()).map(\.argv), [["auto"]])
         XCTAssertEqual(DashboardModel.quickActions(mail: MailFacts(exists: true)).map(\.argv),
-                   [["auto", "--json"], ["inbox", "--json"]], "D10: bare argv, inbox only once mail.json exists")
+                   [["auto"], ["inbox"]], "D10: bare argv, inbox only once mail.json exists")
     }
 
     func test_topline_chips_omit_zero_and_sort_descending() {

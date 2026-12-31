@@ -64,7 +64,7 @@ way a person works with this tool, and it is held to four bars:
 now being designed — see the Design record below. Push notifications for
 *scheduled* runs stay deferred: scheduled-run awareness is pull-based by
 design (Dashboard widgets + an `auto.log` tail), and the app notifies only
-for its own `--json` runs.
+for its own runs, from the before/after record diff.
 
 ## How the app is built
 
@@ -115,10 +115,11 @@ No App Store — the $99 developer account is not part of this. Instead:
 - **Private data stays private.** The mirror holds code; the owner's requests,
   letters and Keychain entries stay local. Nothing here is a service.
 - **Supplemental-only changes.** Existing code is not changed; additions live
-  in new files or directories, so syncing the fork never conflicts. The two
-  exceptions already on the branch — `schedule` and `--json` — had to register
-  themselves in `cli.py` and `commands.py`; those are the only files a sync can
-  conflict in, and rerere remembers their resolutions.
+  in new files or directories, so syncing the fork never conflicts. The
+  `schedule` feature and `--json` output were once registered in `cli.py` /
+  `commands.py` as exceptions; both were unwrapped (the schedule is written
+  by the app itself, notifications diff the records) so no upstream file is
+  modified at all.
 - **Consent before outward action.** Never file, comment on, or open a pull
   request against an upstream issue without the owner's explicit consent for
   that specific action. Tool-side changes worth proposing are registered —
@@ -250,7 +251,7 @@ an action stack of widgets whose conditions are true, a quick-actions row,
 the topline, and the CLI's footer note. Widgets merge where they share a
 destination (one Chase widget: overdue + refused twice + ID walls; one Send
 widget: letters + answers written). Quick actions: **"Run a round now"**
-(direct `auto --json`) and **"Check inbox now"** (direct `inbox --json`,
+(direct `auto`) and **"Check inbox now"** (direct `inbox`,
 once `mail.json` exists). **Direct-run rule:** read-only or draft-writing
 commands run directly with no confirm dialog; anything that sends navigates
 to its screen — review-first is the tool's culture. Widget conditions and
@@ -281,13 +282,14 @@ Status screen's.
 
 **Views (agreed 2026-12-27).** Log: two labeled sections — app-driven runs
 from `fdb-app.log`, scheduled runs as a raw tail of `auto.log`; never
-merged, never parsed. Schedule: raw plist facts for a "Current" card
-(installed?, daily HH:MM or every N hours, flags), the CLI's `schedule
-status` words for launchd state / last exit code / log tail, and controls
-that already map 1:1 to the contract (`action` install/status/run/remove,
-`--at`, `--every` 1–720, `--send`, `--inbox`, `--limit` default 20). "Run
-now" there is `schedule run` — a launchd kickstart of the real agent; the
-Dashboard quick action is the direct `auto --json`. Native upgrades
+merged, never parsed. Schedule: written by the app itself — it builds the
+LaunchAgent plist and drives `launchctl` (install/status/run/remove, daily
+HH:MM or every 1–720 hours, `--send`, `--inbox`, `--limit` default 20,
+always passed, clamped 0–200); raw plist facts fill the "Current" card
+(installed?, daily HH:MM or every N hours, flags), and status reads
+`launchctl print` plus the `auto.log` tail. "Run now" is a launchd
+kickstart of the real agent; the Dashboard quick action is the direct
+`auto`. Native upgrades
 proposed for per-screen review: a DatePicker instead of the HH:MM text
 field, the plist "Current" card, dependency notes on the send/read toggles,
 and an optional `--limit` stepper.
@@ -344,9 +346,10 @@ to decide, settled:
   `mail` items whose request's broker has `unseen` set — the queued-mail
   join only, not draft requests.
 - **D10 — Quick actions are bare.** "Run a round now" runs bare
-  `auto --json` and "Check inbox now" bare `inbox --json`, the latter
+  `auto` and "Check inbox now" bare `inbox`, the latter
   only once `mail.json` exists. No toggles, no confirm dialog (direct-run
-  rule: draft-writing / read-only).
+  rule: draft-writing / read-only). Notifications after a run come from
+  the before/after record diff, not from any structured CLI output.
 - **D11 — Mailbox refuses before a profile.** The Mailbox screen refuses
   to run before a profile exists (`setup --mail clear` excepted, as the
   CLI allows it); the refusal names Your details as the first step.
@@ -367,8 +370,8 @@ only. Supplemental files only — never upstream Python, never push to
 2. **The contract layer** — resolved 2026-12-27: built and wired. A machine-readable
    specification of each command's control path — inputs (flags, positionals,
    choices, defaults), prompts (order, wording, secret-or-not, skip rules) and
-   outputs (structured where the CLI offers `--json`, otherwise how the app
-   presents the result) — recorded as an intermediary between CLI and app.
+   outputs (how the app presents the result) — recorded as an intermediary
+   between CLI and app.
    Screens are then hand-designed *against* the spec: each one we explicitly
    decide to build gets its user flow, its controls and their mapping decided
    on purpose. Drift is then computed on both ends: CLI ↔ spec (checked from
