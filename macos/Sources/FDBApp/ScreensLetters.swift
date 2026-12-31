@@ -44,7 +44,7 @@ enum LetterScreens {
             return Run(argv: argv, stdin: Run.lines(answers))
         },
         check: { v in
-            guard let limit = Int(v.v("limit")), LettersLimit.range.contains(limit) else {
+            guard let limit = Int(v.v("limit")), LetterLimit.range.contains(limit) else {
                 return "How many letters must be between 1 and 20."
             }
             if v.on("kindEnabled") && v.v("type").isEmpty {
@@ -145,7 +145,12 @@ enum LetterScreens {
             Field(id: "limit", label: "How many letters", kind: .number, def: "20"),
         ],
         build: { v, _ in Run(argv: ["send", "--limit", v.v("limit")]) },
-        check: { v in Int(v.v("limit")) == nil ? "The limit must be a whole number." : nil },
+        check: { v in
+            guard let limit = Int(v.v("limit")), LetterLimit.range.contains(limit) else {
+                return "How many letters must be between 1 and 20."
+            }
+            return nil
+        },
         notifies: true)
 
     static let auto = Screen(

@@ -52,13 +52,13 @@ final class MappingTests: XCTestCase {
     }
 
     func test_letters_limit_is_a_stepper_from_1_to_20() {
-        XCTAssertEqual(LettersLimit.range, 1...20)
-        XCTAssertEqual(LettersLimit.clamped("20"), 20)
-        XCTAssertEqual(LettersLimit.clamped("1"), 1)
-        XCTAssertEqual(LettersLimit.clamped("0"), 1)
-        XCTAssertEqual(LettersLimit.clamped("21"), 20)
-        XCTAssertEqual(LettersLimit.clamped("many"), 20, "unparseable falls back to the field default")
-        XCTAssertEqual(LettersLimit.clamped(""), 20)
+        XCTAssertEqual(LetterLimit.range, 1...20)
+        XCTAssertEqual(LetterLimit.clamped("20"), 20)
+        XCTAssertEqual(LetterLimit.clamped("1"), 1)
+        XCTAssertEqual(LetterLimit.clamped("0"), 1)
+        XCTAssertEqual(LetterLimit.clamped("21"), 20)
+        XCTAssertEqual(LetterLimit.clamped("many"), 20, "unparseable falls back to the field default")
+        XCTAssertEqual(LetterLimit.clamped(""), 20)
         let screen = LetterScreens.letters
         XCTAssertNotNil(screen.check(values(["limit": "0"], [:])))
         XCTAssertNotNil(screen.check(values(["limit": "21"], [:])))
@@ -74,6 +74,16 @@ final class MappingTests: XCTestCase {
         let named = screen.build(values(["limit": "5", "match": "Example"], ["everything": true]), Facts())
         XCTAssertTrue(named.argv.contains("--everything"))
         XCTAssertTrue(named.argv.contains("--match"))
+    }
+
+    func test_send_limit_is_the_shared_stepper_range() {
+        let screen = LetterScreens.send
+        XCTAssertEqual(screen.build(values(["limit": "7"]), Facts()).argv, ["send", "--limit", "7"])
+        XCTAssertNotNil(screen.check(values(["limit": "0"])), "the stepper never pipes 0")
+        XCTAssertNotNil(screen.check(values(["limit": "21"])))
+        XCTAssertNotNil(screen.check(values(["limit": "many"])))
+        XCTAssertNil(screen.check(values(["limit": "1"])))
+        XCTAssertNil(screen.check(values(["limit": "20"])))
     }
 
     func test_kind_headers_are_humanized_codes() {

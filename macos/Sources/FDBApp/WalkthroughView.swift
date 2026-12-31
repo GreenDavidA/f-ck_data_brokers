@@ -370,7 +370,7 @@ struct WalkthroughView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(screen.fields) { field in
-                        inlineControl(field)
+                        inlineControl(field, screen: screen)
                     }
                 }
                 .frame(maxWidth: 560, alignment: .leading)
@@ -500,13 +500,22 @@ struct WalkthroughView: View {
         }
     }
 
-    private func inlineControl(_ field: Field) -> some View {
-        FieldControl(field: field,
-                     textValue: Binding(get: { inlineText[field.id] ?? field.def },
-                                        set: { inlineText[field.id] = $0 }),
-                     toggleValue: Binding(get: { inlineToggles[field.id] ?? field.defOn },
-                                          set: { inlineToggles[field.id] = $0 }),
-                     labelAbove: true)
+    @ViewBuilder
+    private func inlineControl(_ field: Field, screen: Screen) -> some View {
+        // The Send step's "How many letters" is the shared 1–20
+        // stepper, as on the sidebar Send screen.
+        if screen.id == "send" && field.id == "limit" {
+            LetterLimitControl(label: field.label,
+                value: Binding(get: { inlineText[field.id] ?? field.def },
+                               set: { inlineText[field.id] = $0 }))
+        } else {
+            FieldControl(field: field,
+                         textValue: Binding(get: { inlineText[field.id] ?? field.def },
+                                            set: { inlineText[field.id] = $0 }),
+                         toggleValue: Binding(get: { inlineToggles[field.id] ?? field.defOn },
+                                              set: { inlineToggles[field.id] = $0 }),
+                         labelAbove: true)
+        }
     }
 
     private func runInline(step: WalkthroughStep, screen: Screen) {

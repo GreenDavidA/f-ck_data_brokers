@@ -439,6 +439,44 @@ struct FieldControl: View {
     }
 }
 
+/// The "How many letters" stepper's range, shared by the Write letters
+/// and Send screens: the count is picked with up/down buttons, never
+/// typed, so it always stays inside 1...20.
+enum LetterLimit {
+    static let range = 1...20
+
+    /// The value to show and pipe for whatever text the binding holds:
+    /// unparseable text falls back to the field's default of 20, and
+    /// anything outside the range clamps to it.
+    static func clamped(_ text: String) -> Int {
+        min(max(Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 20,
+                range.lowerBound), range.upperBound)
+    }
+}
+
+/// "How many letters" as an up/down spinner (1–20), bound to the same
+/// text value the screen's build pipes as --limit.
+struct LetterLimitControl: View {
+    let label: String
+    @Binding var value: String
+
+    private var intValue: Binding<Int> {
+        Binding(get: { LetterLimit.clamped(value) },
+                set: { value = String($0) })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.callout)
+            Stepper(value: intValue, in: LetterLimit.range) {
+                Text("\(intValue.wrappedValue) letters")
+            }
+            .accessibilityLabel(label)
+            .onAppear { value = String(LetterLimit.clamped(value)) }
+        }
+    }
+}
+
 struct ScreenView: View {
     @ObservedObject var tool: Tool
     @ObservedObject var records: Records
@@ -720,21 +758,37 @@ struct ScreenView: View {
         Binding(get: { text[field.id] ?? field.def }, set: { text[field.id] = $0 })
     }
 
-    private func control(_ field: Field) -> some View {
-        var addressBinding = binding(field)
+    /// The text binding for a field, with the mailbox address and
+    /// save-password behaviours the plain binding does not have.
+    private func addressBinding(for field: Field) -> Binding<String> {
+        var result = binding(field)
         if field.id == "smtp_password" || field.id == "imap_password" {
             let saveKey = field.id == "smtp_password" ? "save_smtp" : "save_imap"
-            addressBinding = Binding(get: { text[field.id] ?? field.def },
-                                     set: { newValue in
-                                         text[field.id] = newValue
-                                         if newValue.isEmpty { toggles[saveKey] = false }
-                                     })
+            result = Binding(get: { text[field.id] ?? field.def },
+                             set: { newValue in
+                                 text[field.id] = newValue
+                                 if newValue.isEmpty { toggles[saveKey] = false }
+                             })
         }
         if field.id == "mailbox_address" {
-            addressBinding = Binding(get: { text[field.id] ?? field.def },
-                                     set: { handleAddressSelection($0) })
+            result = Binding(get: { text[field.id] ?? field.def },
+                             set: { handleAddressSelection($0) })
         }
-        return FieldControl(field: field,
+        return result
+    }
+
+    private func control(_ field: Field) -> some View {
+        controlView(field, addressBinding(for: field))
+    }
+
+    @ViewBuilder
+    private func controlView(_ field: Field, _ addressBinding: Binding<String>) -> some View {
+        // The Send screen's "How many letters" is the shared 1–20
+        // stepper, as on the Write letters page — not a typed number.
+        if screen.id == "send" && field.id == "limit" {
+            LetterLimitControl(label: field.label, value: binding(field))
+        } else {
+            FieldControl(field: field,
                      textValue: addressBinding,
                      toggleValue: Binding(get: { toggles[field.id] ?? field.defOn },
                                           set: { toggles[field.id] = $0 }),
@@ -750,6 +804,7 @@ struct ScreenView: View {
                         ? { handleTextChange($0) } : nil,
                      disabled: field.id == "save_smtp" && (text["smtp_password"] ?? "").isEmpty
                         || field.id == "save_imap" && (text["imap_password"] ?? "").isEmpty)
+        }
     }
 
     private func run() {

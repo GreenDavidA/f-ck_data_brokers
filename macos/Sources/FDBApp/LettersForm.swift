@@ -34,49 +34,13 @@ enum LettersPages {
     }
 }
 
-/// The "How many letters" stepper's range: the count is picked with
-/// up/down buttons, never typed, so it always stays inside 1...20.
-enum LettersLimit {
-    static let range = 1...20
-
-    /// The value to show and pipe for whatever text the binding holds:
-    /// unparseable text falls back to the field's default of 20, and
-    /// anything outside the range clamps to it.
-    static func clamped(_ text: String) -> Int {
-        min(max(Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 20,
-                range.lowerBound), range.upperBound)
-    }
-}
-
-/// "How many letters" as an up/down spinner (1–20), bound to the same
-/// text value the screen's build pipes as --limit.
-struct LettersLimitControl: View {
-    @Binding var value: String
-
-    private var intValue: Binding<Int> {
-        Binding(get: { LettersLimit.clamped(value) },
-                set: { value = String($0) })
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("How many letters").font(.callout)
-            Stepper(value: intValue, in: LettersLimit.range) {
-                Text("\(intValue.wrappedValue) letters")
-            }
-            .accessibilityLabel("How many letters")
-            .onAppear { value = String(LettersLimit.clamped(value)) }
-        }
-    }
-}
-
 /// What Next refuses on a page, checked on tap only. The final Run still
 /// runs the screen's own check, which covers the phone page too.
 enum LettersValidation {
     static func nextRefusal(page: LettersPage, text: [String: String], toggles: [String: Bool]) -> String? {
         guard page == .count else { return nil }
         guard let limit = Int((text["limit"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)),
-              LettersLimit.range.contains(limit) else {
+              LetterLimit.range.contains(limit) else {
             return "How many letters must be between 1 and 20."
         }
         if toggles["kindEnabled"] == true && (text["type"] ?? "").isEmpty {
@@ -172,8 +136,9 @@ struct LettersPageView: View {
         VStack(alignment: .leading, spacing: 14) {
             switch page {
             case .count:
-                LettersLimitControl(value: Binding(get: { text["limit"] ?? field("limit").def },
-                                                   set: { text["limit"] = $0 }))
+                LetterLimitControl(label: field("limit").label,
+                                   value: Binding(get: { text["limit"] ?? field("limit").def },
+                                                  set: { text["limit"] = $0 }))
                 KindFilterControl(
                     enabled: Binding(get: { toggles["kindEnabled"] ?? false },
                                      set: { toggles["kindEnabled"] = $0 }),
