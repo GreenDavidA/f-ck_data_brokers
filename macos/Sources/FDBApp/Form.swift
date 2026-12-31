@@ -492,7 +492,7 @@ struct ScreenView: View {
                     // of the fields render as usual.
                     ForEach(screen.fields.filter { $0.id == "name" }) { field in control(field) }
                     EmailListControl(entries: $emailEntries, draft: $emailDraft)
-                    ForEach(screen.fields.filter { ["reply_only", "alias_domain", "country", "city", "region", "place"].contains($0.id) }) { field in
+                    ForEach(screen.fields.filter { ["reply_only", "alias_domain", "own_domain", "country", "city", "region", "place"].contains($0.id) }) { field in
                         control(field)
                     }
                 } else if screen.id == "letters" {
@@ -592,6 +592,7 @@ struct ScreenView: View {
             if screen.id == "setup-profile", case .loaded(let summary) = records.load, summary.hasProfile {
                 text["name"] = summary.name
                 text["alias_domain"] = summary.aliasDomain
+                text["own_domain"] = summary.ownDomain
                 text["country"] = summary.country
                 text["city"] = summary.city
                 text["region"] = summary.region
@@ -727,7 +728,7 @@ struct ScreenView: View {
                      toggleValue: Binding(get: { toggles[field.id] ?? field.defOn },
                                           set: { toggles[field.id] = $0 }),
                      clearable: screen.id == "setup-profile"
-                        && ["email2", "alias_domain", "city", "region"].contains(field.id),
+                        && ["email2", "alias_domain", "own_domain", "city", "region"].contains(field.id),
                      helpOverride: field.id == "region" ? RegionPrompt.help(for: text["country"] ?? "") : nil,
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: text["country"] ?? "") : nil,
                      subdivisionOptions: field.id == "region" ? Subdivisions.options(for: text["country"] ?? "") : nil,

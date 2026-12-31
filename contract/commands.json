@@ -109,6 +109,7 @@
     "email2",
     "reply_only",
     "alias_domain",
+    "own_domain",
     "country",
     "city",
     "region",
@@ -850,7 +851,7 @@
    "function": "pick_place",
    "prompts": [
     {
-     "at": "commands.py:23",
+     "at": "commands.py:32",
      "via": "ask",
      "control": "text",
      "text": "Pick a number",
@@ -858,7 +859,7 @@
      "function": "pick_place"
     },
     {
-     "at": "commands.py:28",
+     "at": "commands.py:37",
      "via": "menu_number",
      "control": "menu",
      "text": "answer",
@@ -872,7 +873,7 @@
    "function": "do_setup",
    "prompts": [
     {
-     "at": "commands.py:82",
+     "at": "commands.py:92",
      "via": "ask",
      "control": "text",
      "text": "label",
@@ -886,7 +887,7 @@
    "function": "browse_brokers",
    "prompts": [
     {
-     "at": "commands.py:172",
+     "at": "commands.py:191",
      "via": "ask",
      "control": "text",
      "text": "Region",
@@ -900,7 +901,7 @@
    "function": "do_letters",
    "prompts": [
     {
-     "at": "commands.py:228",
+     "at": "commands.py:247",
      "via": "ask",
      "control": "text",
      "text": "\nWrite to every broker, or only names containing a word? (Enter for every broker)",
@@ -915,7 +916,7 @@
    "function": "confirm",
    "prompts": [
     {
-     "at": "commands.py:236",
+     "at": "commands.py:255",
      "via": "ask",
      "control": "text",
      "text": "Write to them anyway? (y/N)",
@@ -930,7 +931,7 @@
    "function": "ask_number",
    "prompts": [
     {
-     "at": "commands.py:246",
+     "at": "commands.py:265",
      "via": "read_prompt",
      "control": "secret",
      "text": "'Your number including ' + prefix + ' (hidden): '",
@@ -944,7 +945,7 @@
    "function": "mail_password",
    "prompts": [
     {
-     "at": "commands.py:337",
+     "at": "commands.py:356",
      "via": "read_prompt",
      "control": "secret",
      "text": "'App password for ' + profile['email'] + ' (not saved): '",
@@ -958,7 +959,7 @@
    "function": "deliver",
    "prompts": [
     {
-     "at": "commands.py:347",
+     "at": "commands.py:366",
      "via": "ask",
      "control": "text",
      "text": "'Sending (SMTP) server (host or host:port) for ' + addresses.email_domain(profile['email'])                            + ', from your provider\\'s help pages (En",
@@ -973,7 +974,7 @@
    "function": "do_optout_all",
    "prompts": [
     {
-     "at": "commands.py:397",
+     "at": "commands.py:416",
      "via": "ask",
      "control": "text",
      "text": "Where do you live? Enter your country, US state, Quebec or setup location (list for options)",
@@ -982,7 +983,7 @@
      "skip_if": "fresh"
     },
     {
-     "at": "commands.py:401",
+     "at": "commands.py:420",
      "via": "ask",
      "control": "text",
      "text": "Which US state or DC?",
@@ -991,7 +992,7 @@
      "skip_if": "coverage.plain(residence) in ('us', 'usa', 'unitedstates', 'unitedstatesofamerica')"
     },
     {
-     "at": "commands.py:406",
+     "at": "commands.py:425",
      "via": "ask",
      "control": "text",
      "text": "Do you live in Quebec? (y/n)",
@@ -1000,7 +1001,7 @@
      "skip_if": "coverage.plain(residence) in ('ca', 'can', 'canada')"
     },
     {
-     "at": "commands.py:414",
+     "at": "commands.py:433",
      "via": "ask",
      "control": "text",
      "text": "'Country for local coverage' + (' (needed for most brokers)' if place == 'eu' else '')",
@@ -1009,7 +1010,7 @@
      "skip_if": "place in ('eu', 'other') and not (profile.get('country') or profile.get('batch_country'))"
     },
     {
-     "at": "commands.py:421",
+     "at": "commands.py:440",
      "via": "ask",
      "control": "text",
      "text": "US state for local directories (Enter for nationwide lists only)",
@@ -1018,7 +1019,7 @@
      "skip_if": "place == 'us_other' and not (profile.get('region') or profile.get('batch_state'))"
     },
     {
-     "at": "commands.py:438",
+     "at": "commands.py:457",
      "via": "ask",
      "control": "text",
      "text": "more + ', ' + rest",
@@ -1027,7 +1028,7 @@
      "skip_if": "review['sellers_left_out'] and (prompts.can_ask() or not nothing_new())"
     },
     {
-     "at": "commands.py:448",
+     "at": "commands.py:467",
      "via": "ask",
      "control": "text",
      "text": "S to send these emails and prepare forms, D for drafts and forms only, Enter to cancel",
@@ -1036,7 +1037,7 @@
      "skip_if": "review['letters']"
     },
     {
-     "at": "commands.py:453",
+     "at": "commands.py:472",
      "via": "ask",
      "control": "text",
      "text": "Prepare the form sheets? (y/N)",
@@ -1045,7 +1046,7 @@
      "skip_if": "review['letters']"
     },
     {
-     "at": "commands.py:458",
+     "at": "commands.py:477",
      "via": "ask",
      "control": "text",
      "text": "Full name",
@@ -1054,7 +1055,7 @@
      "skip_if": "fresh"
     },
     {
-     "at": "commands.py:458",
+     "at": "commands.py:477",
      "via": "ask",
      "control": "text",
      "text": "Email address",
@@ -1063,7 +1064,7 @@
      "skip_if": "fresh"
     },
     {
-     "at": "commands.py:464",
+     "at": "commands.py:483",
      "via": "read_prompt",
      "control": "secret",
      "text": "'Your own ' + prefix + ' number for ' + item['name'] +                                       ' only, saved in that request (Enter to skip it): '",
@@ -1078,7 +1079,7 @@
    "function": "do_send",
    "prompts": [
     {
-     "at": "commands.py:495",
+     "at": "commands.py:514",
      "via": "ask",
      "control": "text",
      "text": "Write to them anyway? (y/N)",
@@ -1093,7 +1094,7 @@
    "function": "send_menu",
    "prompts": [
     {
-     "at": "commands.py:542",
+     "at": "commands.py:561",
      "via": "ask",
      "control": "text",
      "text": "'\\n' + question + ' (y/N)'",
@@ -1102,7 +1103,7 @@
      "skip_if": "prompts.ask('\\n' + question + ' (y/N)').lower() in ('y', 'yes')"
     },
     {
-     "at": "commands.py:543",
+     "at": "commands.py:562",
      "via": "ask",
      "control": "text",
      "text": "Which ones? Their references, with spaces between them (Enter for every letter on your send page)",
@@ -1117,7 +1118,7 @@
    "function": "do_reply",
    "prompts": [
     {
-     "at": "commands.py:565",
+     "at": "commands.py:584",
      "via": "ask",
      "control": "text",
      "text": "'Which request is this about? Type its number, or the req-... reference' if maybe else                              'Which request is this about (the req-... re",
@@ -1126,7 +1127,7 @@
      "skip_if": "not ref and not replies.find_ref(state, text) and text.strip()"
     },
     {
-     "at": "commands.py:567",
+     "at": "commands.py:586",
      "via": "menu_number",
      "control": "menu",
      "text": "answer",
@@ -1141,7 +1142,7 @@
    "function": "do_telecom",
    "prompts": [
     {
-     "at": "commands.py:628",
+     "at": "commands.py:647",
      "via": "ask",
      "control": "text",
      "text": "'The phone number you have with ' + name + ', so it can find your account (Enter to leave it out)'",
@@ -1156,7 +1157,7 @@
    "function": "do_password",
    "prompts": [
     {
-     "at": "commands.py:761",
+     "at": "commands.py:780",
      "via": "read_prompt",
      "control": "secret",
      "text": "Password (Enter to skip): ",
@@ -1170,7 +1171,7 @@
    "function": "do_business",
    "prompts": [
     {
-     "at": "commands.py:885",
+     "at": "commands.py:904",
      "via": "ask",
      "control": "text",
      "text": "Write to them? (y/n, Enter to leave it as it is)",
@@ -1185,7 +1186,7 @@
    "function": "do_registered",
    "prompts": [
     {
-     "at": "commands.py:896",
+     "at": "commands.py:915",
      "via": "ask",
      "control": "text",
      "text": "Write only to registered brokers? (y/n, Enter to leave it as it is)",
@@ -1200,7 +1201,7 @@
    "function": "apps_menu",
    "prompts": [
     {
-     "at": "commands.py:945",
+     "at": "commands.py:964",
      "via": "ask",
      "control": "text",
      "text": "Allow writing to app-* platforms when named with --match? (y/n, Enter to leave it as it is)",
@@ -1214,7 +1215,7 @@
    "function": "do_form_problem",
    "prompts": [
     {
-     "at": "commands.py:984",
+     "at": "commands.py:1003",
      "via": "ask",
      "control": "text",
      "text": "Request reference (req-...)",
@@ -1222,7 +1223,7 @@
      "function": "do_form_problem"
     },
     {
-     "at": "commands.py:986",
+     "at": "commands.py:1005",
      "via": "ask",
      "control": "text",
      "text": "Type broken for a failed form or verification link, details to decline extra information, or retry to resume",
@@ -1237,7 +1238,7 @@
    "function": "configure",
    "prompts": [
     {
-     "at": "mailsettings.py:163",
+     "at": "mailsettings.py:177",
      "via": "ask",
      "control": "text",
      "text": "protocol + ' server (host:port)'",
@@ -1245,7 +1246,7 @@
      "function": "configure"
     },
     {
-     "at": "mailsettings.py:167",
+     "at": "mailsettings.py:181",
      "via": "ask",
      "control": "text",
      "text": "protocol + ' security (starttls or ssl)'",
@@ -1253,7 +1254,7 @@
      "function": "configure"
     },
     {
-     "at": "mailsettings.py:168",
+     "at": "mailsettings.py:182",
      "via": "ask",
      "control": "text",
      "text": "protocol + ' username'",
@@ -1261,7 +1262,7 @@
      "function": "configure"
     },
     {
-     "at": "mailsettings.py:171",
+     "at": "mailsettings.py:185",
      "via": "ask",
      "control": "text",
      "text": "Optional trusted TLS certificate file (PEM, Enter for system trust)",
@@ -1269,7 +1270,7 @@
      "function": "configure"
     },
     {
-     "at": "mailsettings.py:189",
+     "at": "mailsettings.py:203",
      "via": "read_prompt",
      "control": "secret",
      "text": "SMTP app or Bridge password: ",
@@ -1278,7 +1279,7 @@
      "skip_if": "remember"
     },
     {
-     "at": "mailsettings.py:192",
+     "at": "mailsettings.py:206",
      "via": "read_prompt",
      "control": "secret",
      "text": "IMAP password (Enter for the same password): ",
@@ -1293,7 +1294,7 @@
    "function": "configure",
    "prompts": [
     {
-     "at": "cloudmail.py:118",
+     "at": "cloudmail.py:127",
      "via": "ask",
      "control": "text",
      "text": "OAuth application client ID",
@@ -1301,7 +1302,7 @@
      "function": "configure"
     },
     {
-     "at": "cloudmail.py:122",
+     "at": "cloudmail.py:131",
      "via": "ask",
      "control": "text",
      "text": "Microsoft tenant ID or domain",
@@ -1316,7 +1317,7 @@
    "function": "menu",
    "prompts": [
     {
-     "at": "menu.py:36",
+     "at": "menu.py:38",
      "via": "read_prompt",
      "control": "text",
      "text": "Choose an option: ",
@@ -1324,7 +1325,7 @@
      "function": "menu"
     },
     {
-     "at": "menu.py:40",
+     "at": "menu.py:42",
      "via": "menu_number",
      "control": "menu",
      "text": "choice",

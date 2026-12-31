@@ -89,7 +89,7 @@ struct WalkthroughView: View {
     /// with its labels visible and the footer never clipped: identity,
     /// then the mailing address, then the legal jurisdiction.
     private static let profilePages: [(title: String, ids: [String])] = [
-        ("Name and email", ["name", "email", "email2", "reply_only", "alias_domain"]),
+        ("Name and email", ["name", "email", "email2", "reply_only", "alias_domain", "own_domain"]),
         ("Mailing location", ["country", "region", "city"]),
         ("Legal jurisdiction location", ["country", "region", "city"]),
     ]
@@ -311,6 +311,7 @@ struct WalkthroughView: View {
                     // toggle lives on the Your details screen there.
                     profileControl(YouScreens.profile.fields.first { $0.id == "alias_domain" }!,
                                    helpOverride: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above.")
+                    profileControl(YouScreens.profile.fields.first { $0.id == "own_domain" }!)
                 } else if profilePage == 2 {
                     jurisdictionPage
                 } else {
@@ -920,6 +921,7 @@ struct WalkthroughView: View {
             if let summary, summary.hasProfile {
                 profileText["name"] = summary.name
                 profileText["alias_domain"] = summary.aliasDomain
+                profileText["own_domain"] = summary.ownDomain
                 profileText["country"] = summary.country
                 profileText["region"] = summary.region
                 profileText["city"] = summary.city
@@ -960,7 +962,7 @@ struct WalkthroughView: View {
                      textValue: profileBinding(field),
                      toggleValue: Binding(get: { profileToggles[field.id] ?? field.defOn },
                                           set: { profileToggles[field.id] = $0 }),
-                     clearable: ["alias_domain", "city", "region", "country"].contains(field.id),
+                     clearable: ["alias_domain", "own_domain", "city", "region", "country"].contains(field.id),
                      labelAbove: true, helpOverride: field.id == "region" ? RegionPrompt.help(for: profileText["country"] ?? "") : helpOverride,
                      labelOverride: field.id == "region" ? RegionPrompt.label(for: profileText["country"] ?? "") : nil,
                      subdivisionOptions: field.id == "region" ? Subdivisions.options(for: profileText["country"] ?? "") : nil)

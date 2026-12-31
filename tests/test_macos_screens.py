@@ -83,7 +83,7 @@ class PipedPromptOrderTests(unittest.TestCase):
         start = source.index('fields = [')
         end = source.index(']', start)
         fields = re.findall(r"\('(\w+)'", source[start:end])
-        self.assertEqual(fields, ['name', 'email', 'email2', 'reply_only', 'alias_domain', 'country', 'city', 'region', 'place'],
+        self.assertEqual(fields, ['name', 'email', 'email2', 'reply_only', 'alias_domain', 'own_domain', 'country', 'city', 'region', 'place'],
                          'the setup interview changed: the Your details screen answers these fields in this order')
         # The screen omits the reply_only answer when no second address is given, because the tool skips it then.
         self.assertIn("if field == 'reply_only' and not old.get('email2'", source,

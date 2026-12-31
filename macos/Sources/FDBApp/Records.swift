@@ -18,6 +18,7 @@ struct FDBState: Decodable {
         let country: String?
         let place: String?
         let alias_domain: String?
+        let own_domain: String?
         let reply_only: Bool?
     }
 
@@ -66,6 +67,7 @@ struct Summary {
     var country = ""
     var place = ""
     var aliasDomain = ""
+    var ownDomain = ""
     var replyOnly = false
     var total = 0
     var byPhrase: [String: Int] = [:]  // tracker.request_states words, sorted in the view
@@ -166,6 +168,7 @@ enum StateSummary {
             summary.country = profile.country ?? ""
             summary.place = profile.place ?? ""
             summary.aliasDomain = profile.alias_domain ?? ""
+            summary.ownDomain = profile.own_domain ?? ""
             summary.replyOnly = profile.reply_only ?? false
             var seen = Set<String>()
             for address in [profile.email ?? ""] + (profile.email2 ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } {

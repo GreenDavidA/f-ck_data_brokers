@@ -75,7 +75,7 @@ final class InfraTests: XCTestCase {
     }
 
     func test_places_embed_the_cli_keys() {
-        XCTAssertEqual(Places.keys.count, 76, "laws.PLACES as checked; tests/test_macos_places.py pins this against the CLI")
+        XCTAssertEqual(Places.keys.count, 80, "laws.PLACES as checked; tests/test_macos_places.py pins this against the CLI")
         XCTAssertTrue(Places.isValid("california"))
         XCTAssertTrue(Places.isValid("oregon"))
         XCTAssertFalse(Places.isValid("atlantis"))

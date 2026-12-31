@@ -20,6 +20,8 @@ enum YouScreens {
                   help: "Only asked when you list another email. With it on, letters give brokers only the other one, and ask them not to add the new address."),
             Field(id: "alias_domain", label: "Your own catch-all domain", kind: .text, placeholder: "optional",
                   help: "A domain you own that delivers any address at it to your mailbox. Each broker gets its own address there, e.g. spokeo@optout.example.com, so mail sold on names the broker; letters still find you by the addresses above. Leave blank to keep what is saved; use Clear to remove a saved value."),
+            Field(id: "own_domain", label: "A domain only you use", kind: .text, placeholder: "optional",
+                  help: "A domain only you use, such as example.com: letters also ask for records under any address at it. Leave blank to keep what is saved; use Clear to remove a saved value."),
             Field(id: "country", label: "Country or territory", kind: .choice(["Australia", "Canada", "China", "European Union", "Hong Kong", "Japan", "Macao", "Taiwan", "United Kingdom", "United States", "Other"]),
                   help: "Pick one; the region field's list follows it. Hong Kong, Macao and Taiwan are separate: the CLI rejects 'China' as their country. European Union covers EEA-wide requests; pick a specific country when you have one.", required: true),
             Field(id: "region", label: "Region", kind: .text,
@@ -35,7 +37,7 @@ enum YouScreens {
             if !v.v("email2").isEmpty { answers.append(v.on("reply_only") ? "y" : "n") }  // the tool only asks this with a second address
             // The tool's prompt order, country, city, region — the fields are
             // shown country, region, city, so the answers are gathered back.
-            answers += [v.v("alias_domain"), v.v("country"), v.v("city"), v.v("region"), v.v("place")]
+            answers += [v.v("alias_domain"), v.v("own_domain"), v.v("country"), v.v("city"), v.v("region"), v.v("place")]
             return Run(argv: ["setup"], stdin: Run.lines(answers))
         },
         check: { v in

@@ -88,13 +88,15 @@ final class MappingTests: XCTestCase {
 
     func test_setup_profile_asks_reply_only_only_with_a_second_address() {
         let screen = YouScreens.profile
-        let alone = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com", "place": "oregon"]), Facts())
-        XCTAssertEqual(answers(alone), ["Avery Exampleton", "avery@example.com", "", "", "", "", "", "oregon"],
-                       "name, email, email2, alias, country, city, region, place — no reply_only answer without a second address")
+        let alone = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com",
+                                         "alias_domain": "optout.example.com", "own_domain": "example.com",
+                                         "place": "oregon"]), Facts())
+        XCTAssertEqual(answers(alone), ["Avery Exampleton", "avery@example.com", "", "optout.example.com", "example.com", "", "", "", "oregon"],
+                       "name, email, email2, alias, own domain, country, city, region, place — no reply_only answer without a second address")
 
         let pair = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com",
                                         "email2": "avery2@example.com"], ["reply_only": true]), Facts())
-        XCTAssertEqual(answers(pair), ["Avery Exampleton", "avery@example.com", "avery2@example.com", "y", "", "", "", "", ""])
+        XCTAssertEqual(answers(pair), ["Avery Exampleton", "avery@example.com", "avery2@example.com", "y", "", "", "", "", "", ""])
     }
 
     func test_mailbox_pipes_what_each_provider_asks() {
