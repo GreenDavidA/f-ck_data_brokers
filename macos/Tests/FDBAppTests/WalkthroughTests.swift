@@ -42,6 +42,19 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertFalse(done(.send, summary))
     }
 
+    func test_first_unfinished_ignores_skip_stamps() {
+        var summary = Summary()
+        summary.hasProfile = true
+        summary.placeValid = true
+        // Mailbox was skipped, not finished: Continue resumes there,
+        // not at the letters step after it.
+        XCTAssertEqual(Walkthrough.firstUnfinished(summary: summary, mail: MailFacts()), .mailbox)
+        summary.drafts = 1
+        summary.sentCount = 1
+        XCTAssertNil(Walkthrough.firstUnfinished(summary: summary, mail: MailFacts(exists: true)),
+                     "every step Done: nothing unfinished to resume at")
+    }
+
     func test_completion_is_done_or_skipped_and_state_truth_wins() {
         var summary = Summary()
         summary.hasProfile = true

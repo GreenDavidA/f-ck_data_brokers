@@ -99,13 +99,11 @@ struct WalkthroughView: View {
         }
     }
 
-    /// Continue: pick up at the first step that is neither Done nor
-    /// Skipped. A fresh start begins at Your details.
+    /// Continue: pick up at the first step that is not actually Done —
+    /// a skipped step is unfinished work, not a finished one. A fresh
+    /// start begins at Your details.
     private func beginWalkthrough() {
-        selectedStep = WalkthroughStep.allCases.first { step in
-            !(summary.map { step.isDone(summary: $0, mail: mail) } ?? false)
-                && !WalkthroughSkip.skipped.contains(step.id)
-        } ?? .details
+        selectedStep = summary.flatMap { Walkthrough.firstUnfinished(summary: $0, mail: mail) } ?? .details
         started = true
     }
 

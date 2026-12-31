@@ -85,6 +85,13 @@ enum Walkthrough {
     static func isComplete(summary: Summary, mail: MailFacts, skipped: Set<String>) -> Bool {
         WalkthroughStep.allCases.allSatisfy { $0.isDone(summary: summary, mail: mail) || skipped.contains($0.id) }
     }
+
+    /// The step Continue should resume at: the first one not actually
+    /// Done. Skipped steps are unfinished work too — a skip stamp ends
+    /// the wizard, it does not finish the step.
+    static func firstUnfinished(summary: Summary, mail: MailFacts) -> WalkthroughStep? {
+        WalkthroughStep.allCases.first { !$0.isDone(summary: summary, mail: mail) }
+    }
 }
 
 enum WalkthroughSkip {
