@@ -35,6 +35,9 @@ final class Config: ObservableObject {
         return (NSHomeDirectory() as NSString).expandingTildeInPath + "/.fuck_data_brokers"
     }
 
+    /// The review page `letters` writes for the unsent drafts. The app
+    /// only ever opens it; it never writes or removes it.
+    var sendPageFile: String { homeFolder + "/outbox/send.html" }
     var stateFile: String { homeFolder + "/state.json" }
     var mailFile: String { homeFolder + "/mail.json" }
     var autoLogFile: String { homeFolder + "/auto.log" }

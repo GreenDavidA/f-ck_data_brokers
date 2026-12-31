@@ -39,6 +39,13 @@ final class InfraTests: XCTestCase {
         XCTAssertNil(ScheduleFacts.parse(Data("not a plist".utf8)))
     }
 
+    @MainActor
+    func test_send_page_file_is_the_outbox_page_letters_writes() {
+        let config = Config()
+        config.fdbHome = "/tmp/fdb-home-test"
+        XCTAssertEqual(config.sendPageFile, "/tmp/fdb-home-test/outbox/send.html")
+    }
+
     func test_schedule_extra_arguments_always_pass_limit_clamped() {
         XCTAssertEqual(Schedule.extraArguments(send: true, inbox: true, limit: 20),
                    ["--limit", "20", "--send", "--inbox"])

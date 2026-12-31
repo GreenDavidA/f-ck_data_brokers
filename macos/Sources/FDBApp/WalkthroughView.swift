@@ -84,6 +84,10 @@ struct WalkthroughView: View {
     /// The letters step is paged like the sidebar screen (LettersPageView);
     /// reset whenever the inline form is re-seeded.
     @State private var lettersPage = 0
+    /// Letters written, not yet reviewed: the step pauses here instead of
+    /// advancing to Send, as the CLI prints its send page for review
+    /// before "send" is run. Reset whenever the inline form is re-seeded.
+    @State private var lettersReviewed = false
 
     /// The details entry as three short pages, so each page fits the pane
     /// with its labels visible and the footer never clipped: identity,
@@ -443,17 +447,25 @@ struct WalkthroughView: View {
                 }
                 .buttonStyle(.borderless)
                 Spacer()
-                Button("Skip this step") { advance() }
-                if isLast {
-                    Button(step.actionTitle) { runInline(step: step, screen: screen) }
+                if lettersReviewed {
+                    Button("Open the send page") { openSendPage(config: config) }
+                        .buttonStyle(.borderless)
+                    Button("Continue") { advance() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(tool.busy)
                 } else {
-                    Button("Next") { nextLettersPage() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .disabled(tool.busy)
+                    Button("Skip this step") { advance() }
+                    if isLast {
+                        Button(step.actionTitle) { runInline(step: step, screen: screen) }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .disabled(tool.busy)
+                    } else {
+                        Button("Next") { nextLettersPage() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .disabled(tool.busy)
+                    }
                 }
             }
         }
@@ -492,6 +504,7 @@ struct WalkthroughView: View {
         inlineRefusal = ""
         inlineResult = ""
         lettersPage = 0
+        lettersReviewed = false
         for field in screen.fields where field.kind != .toggle {
             inlineText[field.id] = field.def
         }
@@ -538,7 +551,13 @@ struct WalkthroughView: View {
             let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
             records.refresh()
             if screen.notifies { Notify.fromRun(before: before, after: summary, result: result) }
-            if result.ok, let summary, step.isDone(summary: summary, mail: mail) {
+            if step == .letters && result.ok, let summary, step.isDone(summary: summary, mail: mail) {
+                // Pause for review: the CLI prints its send page after
+                // `letters` and the user reads the drafts before `send`.
+                // Advancing straight to Send would skip that step.
+                lettersReviewed = true
+                inlineResult = "Drafts written. Review them on the send page before sending — nothing has been sent yet."
+            } else if result.ok, let summary, step.isDone(summary: summary, mail: mail) {
                 selectedStep = stepIndex + 1 < WalkthroughStep.allCases.count
                     ? WalkthroughStep.allCases[stepIndex + 1] : nil
             } else if result.ok {
