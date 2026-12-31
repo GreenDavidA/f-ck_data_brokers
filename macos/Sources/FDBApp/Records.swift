@@ -246,6 +246,25 @@ enum RecordsLoad {
     case loaded(Summary)
 }
 
+/// How state.json is read off disk. The default reads the file itself;
+/// tests inject a loader returning canned loads, so `Records` can be
+/// driven without touching the real records folder.
+typealias StateFileLoading = (String) -> RecordsLoad
+
+enum StateFileLoader {
+    static func load(fromPath path: String) -> RecordsLoad {
+        guard FileManager.default.isReadableFile(atPath: path) else {
+            return FileManager.default.fileExists(atPath: path)
+                ? .unreadable("state.json is there but could not be read.") : .notSetYet
+        }
+        guard let data = FileManager.default.contents(atPath: path),
+              let state = try? JSONDecoder().decode(FDBState.self, from: data) else {
+            return .unreadable("state.json could not be decoded. It may belong to another version of the tool.")
+        }
+        return .loaded(StateSummary.summarize(state))
+    }
+}
+
 @MainActor
 final class Records: ObservableObject {
     @Published private(set) var load: RecordsLoad = .notSetYet
@@ -260,28 +279,23 @@ final class Records: ObservableObject {
     }
 
     let config: Config
+    private let loader: StateFileLoading
     private var timer: Timer?
 
-    init(config: Config) {
+    init(config: Config, loader: @escaping StateFileLoading = StateFileLoader.load, poll: Bool = true) {
         self.config = config
+        self.loader = loader
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+        if poll {
+            timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            }
         }
     }
 
     func refresh() {
-        let path = config.stateFile
-        guard FileManager.default.isReadableFile(atPath: path) else {
-            load = FileManager.default.fileExists(atPath: path) ? .unreadable("state.json is there but could not be read.") : .notSetYet
-            return
-        }
-        guard let data = FileManager.default.contents(atPath: path),
-              let state = try? JSONDecoder().decode(FDBState.self, from: data) else {
-            load = .unreadable("state.json could not be decoded. It may belong to another version of the tool.")
-            return
-        }
-        lastRead = Date()
-        load = .loaded(StateSummary.summarize(state))
+        let loaded = loader(config.stateFile)
+        if case .loaded = loaded { lastRead = Date() }
+        load = loaded
     }
 }

@@ -41,7 +41,7 @@ struct Run {
 }
 
 /// What the app knows from state.json that changes which prompts a command will ask.
-struct Facts {
+struct Facts: Equatable {
     var hasProfile = false
     var warningNeeded = false
 }
@@ -77,6 +77,46 @@ struct NavGroup: Identifiable {
 enum Plausible {
     static func email(_ value: String) -> Bool {
         value.contains("@") && value.contains(".") && !value.hasPrefix("@") && !value.hasSuffix("@")
+    }
+}
+
+/// Seeding a form from its screen's own defaults: text fields take
+/// their `def`, toggles their `defOn`. The same fill in the sidebar
+/// screens and the walkthrough's inline forms.
+enum FormSeed {
+    static func defaults(for fields: [Field]) -> (text: [String: String], toggles: [String: Bool]) {
+        var text: [String: String] = [:]
+        var toggles: [String: Bool] = [:]
+        for field in fields where field.kind != .toggle { text[field.id] = field.def }
+        for field in fields where field.kind == .toggle { toggles[field.id] = field.defOn }
+        return (text, toggles)
+    }
+
+    /// The answers a run pipes, drawn from the current text/toggles with
+    /// the field defaults for anything untouched.
+    static func values(for fields: [Field], text: [String: String], toggles: [String: Bool]) -> Values {
+        var values = Values(text: [:], toggles: [:])
+        for field in fields {
+            values.text[field.id] = text[field.id] ?? field.def
+            values.toggles[field.id] = toggles[field.id] ?? field.defOn
+        }
+        return values
+    }
+}
+
+/// The two gates a Run goes through before the screen's own check: the
+/// first-time letters warning (a dialog, not a field) and the profile
+/// requirement (D11). Both renderings ask the same questions.
+enum ScreenRunGate {
+    static func asksWarning(screenID: String, facts: Facts, warningToggle: Bool) -> Bool {
+        screenID == "letters" && facts.warningNeeded && !warningToggle
+    }
+
+    /// A screen that requires a profile refuses before a profile exists,
+    /// unless the answer is "clear" — as the CLI allows `setup --mail
+    /// clear` without a profile.
+    static func blocksForMissingProfile(screen: Screen, facts: Facts, values: Values) -> Bool {
+        screen.requiresProfile && !facts.hasProfile && values.v("provider") != "clear"
     }
 }
 
@@ -632,8 +672,9 @@ struct ScreenView: View {
     private func seed() {
         if text.isEmpty {
             lettersPage = 0
-            for field in screen.fields where field.kind != .toggle { text[field.id] = field.def }
-            for field in screen.fields where field.kind == .toggle { toggles[field.id] = field.defOn }
+            let defaults = FormSeed.defaults(for: screen.fields)
+            text = defaults.text
+            toggles = defaults.toggles
             var savedMailboxApplied = false
             if screen.id == "setup-mail", case .loaded(let summary) = records.load {
                 if let first = summary.emails.first {
@@ -694,10 +735,8 @@ struct ScreenView: View {
     /// The mailbox address currently resolved: the picked address, or the
     /// typed one when Other is picked. Empty means no suggestion yet.
     private func resolvedAddress() -> String {
-        if MailServers.isOther(text["mailbox_address"] ?? "") {
-            return (text["mailbox_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return text["mailbox_address"] ?? ""
+        MailboxPages.resolvedAddress(mailboxAddress: text["mailbox_address"] ?? "",
+                                     otherEmail: text["mailbox_other_email"] ?? "")
     }
 
     /// Fill one side from its address, as the CLI's configure does: known
@@ -706,19 +745,19 @@ struct ScreenView: View {
     /// only when forced (seed, provider change) or the current server is
     /// still the last suggestion — a hand-edited server stays as-is.
     private func applySideSuggestion(side: String, force: Bool) {
-        let provider = text["provider"] ?? "smtp"
-        guard ["smtp", "bridge"].contains(provider) else { return }
-        let email = resolvedAddress()
-        guard !email.isEmpty, let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
         let serverKey = side + "_server", securityKey = side + "_security", userKey = side + "_user"
         let lastSuggested = side == "smtp" ? suggestedSMTPServer : suggestedIMAPServer
-        if force || (text[serverKey] ?? "").isEmpty || text[serverKey] == lastSuggested {
-            text[serverKey] = side == "smtp" ? suggestion.smtpServer : suggestion.imapServer
-            text[securityKey] = side == "smtp" ? suggestion.smtpSecurity : suggestion.imapSecurity
-            if side == "smtp" { suggestedSMTPServer = suggestion.smtpServer }
-            else { suggestedIMAPServer = suggestion.imapServer }
-        }
-        text[userKey] = email
+        guard let fill = MailboxPages.fill(side: side, provider: text["provider"] ?? "smtp",
+                                          email: resolvedAddress(),
+                                          currentServer: text[serverKey] ?? "",
+                                          currentSecurity: text[securityKey] ?? "",
+                                          currentUser: text[userKey] ?? "",
+                                          lastSuggested: lastSuggested, force: force) else { return }
+        text[serverKey] = fill.server
+        text[securityKey] = fill.security
+        text[userKey] = fill.user
+        if side == "smtp" { suggestedSMTPServer = fill.lastSuggested }
+        else { suggestedIMAPServer = fill.lastSuggested }
     }
 
     /// Prefill both sides from their picked addresses, as the CLI's
@@ -821,16 +860,17 @@ struct ScreenView: View {
         // First-time warning: ask as a yes/no dialog before anything runs.
         // "Write anyway" sets the warning toggle and re-enters here; "Not
         // yet" runs nothing, as answering n at the CLI writes nothing.
-        if screen.id == "letters" && records.facts.warningNeeded && !(toggles["warning"] ?? false) {
+        if ScreenRunGate.asksWarning(screenID: screen.id, facts: records.facts,
+                                     warningToggle: toggles["warning"] ?? false) {
             showWarningConfirm = true
             return
         }
-        if screen.id == "setup-profile", let first = emailEntries.first {
-            text["email"] = first
-            text["email2"] = emailEntries.dropFirst().joined(separator: ", ")
+        if screen.id == "setup-profile", let answers = ProfilePages.emailAnswers(from: emailEntries) {
+            text["email"] = answers.email
+            text["email2"] = answers.email2
         }
-        let values = Values(text: text, toggles: toggles)
-        if screen.requiresProfile && !records.facts.hasProfile && values.v("provider") != "clear" {
+        let values = FormSeed.values(for: screen.fields, text: text, toggles: toggles)
+        if ScreenRunGate.blocksForMissingProfile(screen: screen, facts: records.facts, values: values) {
             refusal = "Mailbox needs your details first: run \"Your details\" (setup) before configuring mail. "
                 + "The tool will not ask for mail settings without a profile."
             return

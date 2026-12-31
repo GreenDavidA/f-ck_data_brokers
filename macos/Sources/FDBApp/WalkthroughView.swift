@@ -98,23 +98,9 @@ struct WalkthroughView: View {
     /// The in-app review of the drafts just written (SendPageView).
     @State private var showSendPage = false
 
-    /// The details entry as four short pages, so each page fits the pane
-    /// with its labels visible and the footer never clipped: identity,
-    /// then the optional domains, then the mailing address, then the
-    /// legal jurisdiction.
-    private static let profilePages: [(title: String, ids: [String])] = [
-        ("Name and email", ["name", "email", "email2", "reply_only"]),
-        ("Your domains (optional)", ["alias_domain", "own_domain"]),
-        ("Mailing location", ["country", "region", "city"]),
-        ("Legal jurisdiction location", ["country", "region", "city"]),
-    ]
-
     /// A setup has started once any step is Done or Skipped.
     private var setupStarted: Bool {
-        WalkthroughStep.allCases.contains { step in
-            (summary.map { step.isDone(summary: $0, mail: mail) } ?? false)
-                || WalkthroughSkip.skipped.contains(step.id)
-        }
+        Walkthrough.setupStarted(summary: summary, mail: mail, skipped: WalkthroughSkip.skipped)
     }
 
     /// Continue: pick up at the first step that is not actually Done —
@@ -150,26 +136,17 @@ struct WalkthroughView: View {
     private var mail: MailFacts { MailFacts.load(fromPath: config.mailFile) }
 
     private var completedCount: Int {
-        // Only Done and Skipped count as finished; "In Progress" is a
-        // not-yet-done step the user is looking at, not a completed one.
-        WalkthroughStep.allCases.filter {
-            ["Done", "Skipped"].contains(status(of: $0, isCurrent: $0 == selectedStep))
-        }.count
+        Walkthrough.completedCount(summary: summary, mail: mail,
+                                   skipped: WalkthroughSkip.skipped, selected: selectedStep)
     }
 
     private func status(of step: WalkthroughStep, isCurrent: Bool) -> String {
-        if let summary, step.isDone(summary: summary, mail: mail) { return "Done" }
-        if WalkthroughSkip.skipped.contains(step.id) { return "Skipped" }
-        return isCurrent ? "In Progress" : "Not done"
+        Walkthrough.status(of: step, summary: summary, mail: mail,
+                           skipped: WalkthroughSkip.skipped, isCurrent: isCurrent)
     }
 
     private func statusIcon(_ status: String) -> String {
-        switch status {
-        case "Done": return "checkmark.circle.fill"
-        case "Skipped": return "arrow.forward.circle"
-        case "In Progress": return "circle.fill"
-        default: return "circle"
-        }
+        Walkthrough.statusIcon(status)
     }
 
     var body: some View {
@@ -298,8 +275,7 @@ struct WalkthroughView: View {
     /// example after quitting mid-setup): the list downloads itself,
     /// once, without a step or a button.
     private func autoDownloadListIfNeeded() {
-        guard !listAttempted, let summary, summary.hasProfile, summary.placeValid,
-              !summary.hasList, !tool.busy else { return }
+        guard LaunchGate.shouldDownloadList(load: records.load, attempted: listAttempted, busy: tool.busy) else { return }
         listAttempted = true
         Task {
             _ = await tool.run(["brokers"])
@@ -310,10 +286,10 @@ struct WalkthroughView: View {
     // MARK: Details, inline
 
     private var profileForm: some View {
-        let page = Self.profilePages[min(profilePage, Self.profilePages.count - 1)]
+        let page = ProfilePages.page(at: profilePage)
         return VStack(alignment: .leading, spacing: 16) {
             WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
-                              pageText: "page \(profilePage + 1) of \(Self.profilePages.count)",
+                              pageText: ProfilePages.pageLabel(at: profilePage),
                               icon: ScreenIcon.forID("setup-profile"), title: "Your details", blurb: page.title)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -357,7 +333,7 @@ struct WalkthroughView: View {
                 }
                 Spacer()
                 if tool.busy { ProgressView().controlSize(.small) }
-                Button(profilePage + 1 < Self.profilePages.count ? "Next" : "Save and continue") {
+                Button(profilePage + 1 < ProfilePages.all.count ? "Next" : "Save and continue") {
                     nextProfilePage()
                 }
                 .buttonStyle(.borderedProminent)
@@ -424,12 +400,7 @@ struct WalkthroughView: View {
     }
 
     private func inlineValues(_ screen: Screen) -> Values {
-        var values = Values(text: [:], toggles: [:])
-        for field in screen.fields {
-            values.text[field.id] = inlineText[field.id] ?? field.def
-            values.toggles[field.id] = inlineToggles[field.id] ?? field.defOn
-        }
-        return values
+        FormSeed.values(for: screen.fields, text: inlineText, toggles: inlineToggles)
     }
 
     private func lettersInlineForm(step: WalkthroughStep, screen: Screen) -> some View {
@@ -514,18 +485,13 @@ struct WalkthroughView: View {
     private func seedInline(_ screen: Screen) {
         guard inlineSeededID != screen.id else { return }
         inlineSeededID = screen.id
-        inlineText = [:]
-        inlineToggles = [:]
+        let defaults = FormSeed.defaults(for: screen.fields)
+        inlineText = defaults.text
+        inlineToggles = defaults.toggles
         inlineRefusal = ""
         inlineResult = ""
         lettersPage = 0
         lettersReviewed = false
-        for field in screen.fields where field.kind != .toggle {
-            inlineText[field.id] = field.def
-        }
-        for field in screen.fields where field.kind == .toggle {
-            inlineToggles[field.id] = field.defOn
-        }
     }
 
     @ViewBuilder
@@ -550,7 +516,8 @@ struct WalkthroughView: View {
         // First-time warning as a yes/no dialog, as on the sidebar screen:
         // "Write anyway" sets the toggle and re-enters; "Not yet" runs
         // nothing, as answering n at the CLI writes nothing.
-        if screen.id == "letters" && records.facts.warningNeeded && !(inlineToggles["warning"] ?? false) {
+        if ScreenRunGate.asksWarning(screenID: screen.id, facts: records.facts,
+                                     warningToggle: inlineToggles["warning"] ?? false) {
             showInlineWarning = true
             return
         }
@@ -590,22 +557,8 @@ struct WalkthroughView: View {
     /// checkbox revealing that page's password field. OAuth providers
     /// ask for a client ID instead, tenant only for Microsoft, so they
     /// fit on one page; clear asks for nothing else.
-    private var mailboxPages: [(title: String, ids: [String])] {
-        let addressPage = ("Email address", ["mailbox_address", "mailbox_other_email", "provider"])
-        switch mailboxText["provider"] ?? "smtp" {
-        case "graph":
-            return [addressPage, ("Sign-in", ["oauth_id", "tenant", "remember"])]
-        case "gmail":
-            return [addressPage, ("Sign-in", ["oauth_id", "remember"])]
-        case "clear":
-            return [("Mailbox", ["provider"])]
-        default:
-            return [addressPage,
-                    ("Sending (SMTP)", ["smtp_user", "smtp_server", "smtp_security",
-                                        "smtp_password", "save_smtp"]),
-                    ("Reading (IMAP)", ["imap_user", "imap_server", "imap_security",
-                                        "imap_password", "save_imap", "ca"])]
-        }
+    private var mailboxPages: [MailboxPages.Page] {
+        MailboxPages.pages(provider: mailboxText["provider"] ?? "smtp")
     }
 
     private var mailboxPageIndex: Int { min(mailboxPage, mailboxPages.count - 1) }
@@ -665,34 +618,14 @@ struct WalkthroughView: View {
     }
 
     private var mailboxValues: Values {
-        var values = Values(text: [:], toggles: [:])
-        for field in YouScreens.mailbox.fields {
-            values.text[field.id] = mailboxText[field.id] ?? field.def
-            values.toggles[field.id] = mailboxToggles[field.id] ?? field.defOn
-        }
-        return values
+        FormSeed.values(for: YouScreens.mailbox.fields, text: mailboxText, toggles: mailboxToggles)
     }
 
     /// This page's own requirement before Next: the server field on the
     /// sending and reading pages. Validated on tap, as a refusal notice,
     /// not as a live label. The last page is validated on save.
     private var mailboxPageProblem: String? {
-        guard mailboxText["provider"] ?? "smtp" != "clear" else { return nil }
-        switch mailboxPageIndex {
-        case 0:
-            if MailServers.isOther(mailboxText["mailbox_address"] ?? "")
-                && !Plausible.email(mailboxText["mailbox_other_email"] ?? "") {
-                return "Give the email address for Other."
-            }
-            return nil
-        case 1:
-            return ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp")
-                && (mailboxText["smtp_server"] ?? "").isEmpty ? "Give the SMTP server." : nil
-        case 2:
-            return ["smtp", "bridge"].contains(mailboxText["provider"] ?? "smtp")
-                && (mailboxText["imap_server"] ?? "").isEmpty ? "Give the IMAP server." : nil
-        default: return nil
-        }
+        MailboxPages.problem(page: mailboxPageIndex, text: mailboxText)
     }
 
     private func nextMailboxPage() {
@@ -707,12 +640,9 @@ struct WalkthroughView: View {
 
     private func seedMailbox() {
         if mailboxText.isEmpty {
-            for field in YouScreens.mailbox.fields where field.kind != .toggle {
-                mailboxText[field.id] = field.def
-            }
-            for field in YouScreens.mailbox.fields where field.kind == .toggle {
-                mailboxToggles[field.id] = field.defOn
-            }
+            let defaults = FormSeed.defaults(for: YouScreens.mailbox.fields)
+            mailboxText = defaults.text
+            mailboxToggles = defaults.toggles
             if let first = summary?.emails.first {
                 mailboxText["mailbox_address"] = first
                 mailboxText["provider"] = MailServers.identifiedProvider(for: first)
@@ -754,10 +684,8 @@ struct WalkthroughView: View {
     }
 
     private func resolvedMailboxAddress() -> String {
-        if MailServers.isOther(mailboxText["mailbox_address"] ?? "") {
-            return (mailboxText["mailbox_other_email"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return mailboxText["mailbox_address"] ?? ""
+        MailboxPages.resolvedAddress(mailboxAddress: mailboxText["mailbox_address"] ?? "",
+                                     otherEmail: mailboxText["mailbox_other_email"] ?? "")
     }
 
     /// Fill one side from its address, as the CLI's configure does. User
@@ -765,18 +693,19 @@ struct WalkthroughView: View {
     /// forced (seed, provider change) or the current server is still the
     /// last suggestion — a hand-edited server stays as-is.
     private func applyMailboxSideSuggestion(side: String, provider: String, force: Bool) {
-        guard ["smtp", "bridge"].contains(provider) else { return }
-        let email = resolvedMailboxAddress()
-        guard !email.isEmpty, let suggestion = MailServers.suggestion(for: email, provider: provider) else { return }
         let serverKey = side + "_server", securityKey = side + "_security", userKey = side + "_user"
         let lastSuggested = side == "smtp" ? suggestedSMTPServer : suggestedIMAPServer
-        if force || (mailboxText[serverKey] ?? "").isEmpty || mailboxText[serverKey] == lastSuggested {
-            mailboxText[serverKey] = side == "smtp" ? suggestion.smtpServer : suggestion.imapServer
-            mailboxText[securityKey] = side == "smtp" ? suggestion.smtpSecurity : suggestion.imapSecurity
-            if side == "smtp" { suggestedSMTPServer = suggestion.smtpServer }
-            else { suggestedIMAPServer = suggestion.imapServer }
-        }
-        mailboxText[userKey] = email
+        guard let fill = MailboxPages.fill(side: side, provider: provider,
+                                          email: resolvedMailboxAddress(),
+                                          currentServer: mailboxText[serverKey] ?? "",
+                                          currentSecurity: mailboxText[securityKey] ?? "",
+                                          currentUser: mailboxText[userKey] ?? "",
+                                          lastSuggested: lastSuggested, force: force) else { return }
+        mailboxText[serverKey] = fill.server
+        mailboxText[securityKey] = fill.security
+        mailboxText[userKey] = fill.user
+        if side == "smtp" { suggestedSMTPServer = fill.lastSuggested }
+        else { suggestedIMAPServer = fill.lastSuggested }
     }
 
     /// Prefill both sides from their picked addresses, as the CLI's
@@ -847,7 +776,7 @@ struct WalkthroughView: View {
 
     private func saveMailbox() {
         let values = mailboxValues
-        if !records.facts.hasProfile && values.v("provider") != "clear" {
+        if ScreenRunGate.blocksForMissingProfile(screen: YouScreens.mailbox, facts: records.facts, values: values) {
             mailboxRefusal = "Mailbox needs your details first: go back and save them before configuring mail."
             mailboxResult = ""
             return
@@ -876,24 +805,11 @@ struct WalkthroughView: View {
     /// refusal notice — not as a live label. The last page is validated
     /// on save, by the screen's own check.
     private var profilePageProblem: String? {
-        switch profilePage {
-        case 0:
-            if !(profileText["name"] ?? "").contains(where: { $0.isLetter }) {
-                return "The tool needs a name for the letters."
-            }
-            if emailEntries.isEmpty { return "Give at least one email address." }
-            return nil
-        case 1:
-            return nil  // the domains page is all optional
-        case 2:
-            return (profileText["country"] ?? "").isEmpty ? "Pick a country or territory." : nil
-        default:
-            return nil
-        }
+        ProfilePages.problem(page: profilePage, text: profileText, emailEntries: emailEntries)
     }
 
     private func nextProfilePage() {
-        guard profilePage + 1 < Self.profilePages.count else { saveProfile(); return }
+        guard profilePage + 1 < ProfilePages.all.count else { saveProfile(); return }
         if let problem = profilePageProblem {
             profileRefusal = problem
             profileResult = ""
@@ -955,41 +871,25 @@ struct WalkthroughView: View {
 
     private func seedProfile() {
         if profileText.isEmpty {
-            for field in YouScreens.profile.fields where field.kind != .toggle {
-                profileText[field.id] = field.def
-            }
-            for field in YouScreens.profile.fields where field.kind == .toggle {
-                profileToggles[field.id] = field.defOn
-            }
+            let defaults = FormSeed.defaults(for: YouScreens.profile.fields)
+            profileText = defaults.text
+            profileToggles = defaults.toggles
             // Re-entering fills the saved profile, as the CLI's setup does
             // (its prompts show the saved answer as the default): only the
             // changed answers need typing again.
             if let summary, summary.hasProfile {
-                profileText["name"] = summary.name
-                profileText["alias_domain"] = summary.aliasDomain
-                profileText["own_domain"] = summary.ownDomain
-                aliasDomainEnabled = !summary.aliasDomain.isEmpty
-                ownDomainEnabled = !summary.ownDomain.isEmpty
-                savedAliasDomain = summary.aliasDomain
-                savedOwnDomain = summary.ownDomain
-                profileText["country"] = summary.country
-                profileText["region"] = summary.region
-                profileText["city"] = summary.city
-                profileToggles["reply_only"] = summary.replyOnly
-                emailEntries = summary.emails
-                preservedPlace = summary.place
-                if Places.jurisdictionKey(country: summary.country, region: summary.region) == summary.place {
-                    sameAsMailing = true
-                } else {
-                    // The saved place came from a different jurisdiction
-                    // than the mailing location: keep the mailing values
-                    // on page 4 for editing, and preserve the saved place
-                    // until the jurisdiction is actually changed.
-                    sameAsMailing = false
-                    jurisdictionText = ["country": summary.country, "region": summary.region,
-                                        "city": summary.city]
-                    jurisdictionEdited = false
-                }
+                let prefill = ProfilePrefill.make(from: summary)
+                for (key, value) in prefill.text { profileText[key] = value }
+                for (key, value) in prefill.toggles { profileToggles[key] = value }
+                emailEntries = prefill.emailEntries
+                aliasDomainEnabled = prefill.aliasDomainEnabled
+                ownDomainEnabled = prefill.ownDomainEnabled
+                savedAliasDomain = prefill.savedAliasDomain
+                savedOwnDomain = prefill.savedOwnDomain
+                sameAsMailing = prefill.sameAsMailing
+                preservedPlace = prefill.preservedPlace
+                jurisdictionText = prefill.jurisdictionText
+                jurisdictionEdited = prefill.jurisdictionEdited
             }
         }
     }
@@ -1048,36 +948,26 @@ struct WalkthroughView: View {
         }
     }
 
-    /// What a disabled domain checkbox pipes: "-" clears a saved value,
-    /// blank is a no-op when nothing is saved. nil means enabled — pipe
-    /// what the box holds (blank keeps a saved value, "-" clears it).
-    static func domainPipe(enabled: Bool, saved: String) -> String? {
-        enabled ? nil : (saved.isEmpty ? "" : "-")
-    }
-
     private func saveProfile() {
         // The list's top address is the first one; the rest join into the
         // comma-separated answer the tool asks for.
-        if let first = emailEntries.first {
-            profileText["email"] = first
-            profileText["email2"] = emailEntries.dropFirst().joined(separator: ", ")
+        if let answers = ProfilePages.emailAnswers(from: emailEntries) {
+            profileText["email"] = answers.email
+            profileText["email2"] = answers.email2
         }
-        if let pipe = Self.domainPipe(enabled: aliasDomainEnabled, saved: savedAliasDomain) {
+        if let pipe = ProfilePages.domainPipe(enabled: aliasDomainEnabled, saved: savedAliasDomain) {
             profileText["alias_domain"] = pipe
         }
-        if let pipe = Self.domainPipe(enabled: ownDomainEnabled, saved: savedOwnDomain) {
+        if let pipe = ProfilePages.domainPipe(enabled: ownDomainEnabled, saved: savedOwnDomain) {
             profileText["own_domain"] = pipe
         }
         profileToggles["reply_only"] = false  // never asked during first-time setup
-        // The place is derived from the jurisdiction page, not picked directly:
-        // the mailing location when the two are the same, the separate
-        // jurisdiction values otherwise.
-        let computedPlace = Places.jurisdictionKey(
-            country: sameAsMailing ? (profileText["country"] ?? "") : (jurisdictionText["country"] ?? ""),
-            region: sameAsMailing ? (profileText["region"] ?? "") : (jurisdictionText["region"] ?? ""))
-        profileText["place"] = (!sameAsMailing && !jurisdictionEdited && !preservedPlace.isEmpty
-                                    && computedPlace != preservedPlace)
-            ? preservedPlace : computedPlace
+        // The place is derived from the jurisdiction page, not picked directly.
+        profileText["place"] = ProfilePages.place(
+            mailingCountry: profileText["country"] ?? "", mailingRegion: profileText["region"] ?? "",
+            jurisdictionCountry: jurisdictionText["country"] ?? "", jurisdictionRegion: jurisdictionText["region"] ?? "",
+            sameAsMailing: sameAsMailing, jurisdictionEdited: jurisdictionEdited,
+            preservedPlace: preservedPlace)
         let values = Values(text: profileText, toggles: profileToggles)
         profileRefusal = YouScreens.profile.check(values) ?? ""
         if !profileRefusal.isEmpty { profileResult = ""; return }

@@ -19,36 +19,20 @@ struct ContentView: View {
         _records = StateObject(wrappedValue: Records(config: config))
     }
 
-    private var showWalkthrough: Bool {
-        if config.showWalkthrough { return true }
-        if config.walkthroughDismissed { return false }
-        switch records.load {
-        case .notSetYet: return true
-        // The walkthrough ends when every step is Done or Skipped — not
-        // when the first one saves. Gating on hasProfile ejected the user
-        // to the Dashboard right after the details step.
-        case .loaded(let summary):
-            return !Walkthrough.isComplete(summary: summary,
-                                           mail: MailFacts.load(fromPath: config.mailFile),
-                                           skipped: WalkthroughSkip.skipped)
-        case .unreadable: return false
-        }
-    }
-
-    /// The CLI plays its first-run agent only when there is no state.json yet; mirror that with the
-    /// app-side introSeen stamp, so the splash precedes the walkthrough exactly once per install.
-    private var showSplash: Bool {
-        if config.introSeen { return false }
-        if case .notSetYet = records.load { return true }
-        return false
+    private var destination: LaunchGate.Destination {
+        LaunchGate.destination(showWalkthrough: config.showWalkthrough,
+                               walkthroughDismissed: config.walkthroughDismissed,
+                               introSeen: config.introSeen, load: records.load,
+                               mail: MailFacts.load(fromPath: config.mailFile),
+                               skipped: WalkthroughSkip.skipped)
     }
 
     var body: some View {
-        if showSplash {
+        if destination == .splash {
             AgentView(onDismiss: { config.introSeen = true })
                 .frame(minWidth: 860, minHeight: 560)
                 .task { Notify.askPermission() }
-        } else if showWalkthrough {
+        } else if destination == .walkthrough {
             WalkthroughView(tool: tool, records: records, config: config)
                 .tint(Design.accent)
                 .frame(minWidth: 860, minHeight: 560)
@@ -89,10 +73,9 @@ struct ContentView: View {
     }
 
     private func autoDownloadListOnStartup() async {
-        guard !startupListAttempted else { return }
+        guard LaunchGate.shouldDownloadList(load: records.load, attempted: startupListAttempted,
+                                           busy: tool.busy) else { return }
         startupListAttempted = true
-        guard case .loaded(let summary) = records.load,
-              summary.hasProfile, summary.placeValid, !summary.hasList else { return }
         _ = await tool.run(["brokers"])
         records.refresh()
     }

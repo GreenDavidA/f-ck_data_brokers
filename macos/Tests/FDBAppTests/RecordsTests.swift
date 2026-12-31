@@ -157,4 +157,62 @@ final class RecordsTests: XCTestCase {
         """))
         XCTAssertEqual(summary.emails, ["avery@example.com"])
     }
+
+    // MARK: StateFileLoader and the Records loader seam
+
+    func test_state_file_loader_distinguishes_missing_unreadable_and_loaded() throws {
+        let missing = (NSTemporaryDirectory() as NSString)
+            .appendingPathComponent("missing-\(UUID().uuidString).json")
+        if case .notSetYet = StateFileLoader.load(fromPath: missing) {
+        } else {
+            XCTFail("a missing state.json is notSetYet")
+        }
+
+        let garbage = (NSTemporaryDirectory() as NSString)
+            .appendingPathComponent("garbage-\(UUID().uuidString).json")
+        try "not json".write(toFile: garbage, atomically: true, encoding: .utf8)
+        if case .unreadable = StateFileLoader.load(fromPath: garbage) {
+        } else {
+            XCTFail("an unparseable state.json is unreadable, never a crash")
+        }
+
+        let valid = (NSTemporaryDirectory() as NSString)
+            .appendingPathComponent("valid-\(UUID().uuidString).json")
+        try #"{"profile": {"name": "Avery", "place": "oregon"}}"#
+            .write(toFile: valid, atomically: true, encoding: .utf8)
+        if case .loaded(let summary) = StateFileLoader.load(fromPath: valid) {
+            XCTAssertEqual(summary.name, "Avery")
+            XCTAssertTrue(summary.placeValid)
+        } else {
+            XCTFail("a readable state.json loads")
+        }
+    }
+
+    @MainActor
+    func test_records_reads_through_the_injected_loader_without_polling() {
+        final class LoaderBox {
+            var result: RecordsLoad = .notSetYet
+        }
+        let box = LoaderBox()
+        let config = Config()
+        config.fdbHome = NSTemporaryDirectory() + "fdb-home-\(UUID().uuidString)"
+        let records = Records(config: config, loader: { _ in box.result }, poll: false)
+        if case .notSetYet = records.load {
+        } else {
+            XCTFail("the loader's first answer is used")
+        }
+        XCTAssertEqual(records.lastRead, Date.distantPast, "nothing loaded yet")
+
+        var summary = Summary()
+        summary.hasProfile = true
+        summary.warningNeeded = true
+        box.result = .loaded(summary)
+        records.refresh()
+        if case .loaded = records.load {
+        } else {
+            XCTFail("refresh re-reads through the loader")
+        }
+        XCTAssertEqual(records.facts, Facts(hasProfile: true, warningNeeded: true))
+        XCTAssertGreaterThan(records.lastRead, Date.distantPast)
+    }
 }

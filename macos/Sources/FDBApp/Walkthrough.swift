@@ -92,6 +92,42 @@ enum Walkthrough {
     static func firstUnfinished(summary: Summary, mail: MailFacts) -> WalkthroughStep? {
         WalkthroughStep.allCases.first { !$0.isDone(summary: summary, mail: mail) }
     }
+
+    /// A setup has started once any step is Done or Skipped.
+    static func setupStarted(summary: Summary?, mail: MailFacts, skipped: Set<String>) -> Bool {
+        WalkthroughStep.allCases.contains { step in
+            (summary.map { step.isDone(summary: $0, mail: mail) } ?? false)
+                || skipped.contains(step.id)
+        }
+    }
+
+    /// A step's status word for the wizard's step list: Done from raw
+    /// facts, Skipped from the app-side stamp, then current or not.
+    static func status(of step: WalkthroughStep, summary: Summary?, mail: MailFacts,
+                       skipped: Set<String>, isCurrent: Bool) -> String {
+        if let summary, step.isDone(summary: summary, mail: mail) { return "Done" }
+        if skipped.contains(step.id) { return "Skipped" }
+        return isCurrent ? "In Progress" : "Not done"
+    }
+
+    static func statusIcon(_ status: String) -> String {
+        switch status {
+        case "Done": return "checkmark.circle.fill"
+        case "Skipped": return "arrow.forward.circle"
+        case "In Progress": return "circle.fill"
+        default: return "circle"
+        }
+    }
+
+    /// How many steps count as finished: Done and Skipped only — an
+    /// "In Progress" step is not-yet-done work, not a completion.
+    static func completedCount(summary: Summary?, mail: MailFacts, skipped: Set<String>,
+                               selected: WalkthroughStep?) -> Int {
+        WalkthroughStep.allCases.filter {
+            ["Done", "Skipped"].contains(status(of: $0, summary: summary, mail: mail,
+                                                skipped: skipped, isCurrent: $0 == selected))
+        }.count
+    }
 }
 
 enum WalkthroughSkip {
