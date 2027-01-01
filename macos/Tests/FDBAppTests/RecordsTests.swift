@@ -194,8 +194,7 @@ final class RecordsTests: XCTestCase {
             var result: RecordsLoad = .notSetYet
         }
         let box = LoaderBox()
-        let config = Config()
-        config.fdbHome = NSTemporaryDirectory() + "fdb-home-\(UUID().uuidString)"
+        let config = Config(fdbHome: NSTemporaryDirectory() + "fdb-home-\(UUID().uuidString)")
         let records = Records(config: config, loader: { _ in box.result }, poll: false)
         if case .notSetYet = records.load {
         } else {

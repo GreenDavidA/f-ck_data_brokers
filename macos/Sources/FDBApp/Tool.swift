@@ -29,6 +29,20 @@ final class Config: ObservableObject {
         introSeen = defaults.bool(forKey: "fdb.introSeen")
     }
 
+    /// Explicit values, without reading or writing UserDefaults: the
+    /// test seam. didSet does not fire during initialization, so this
+    /// init never persists anything.
+    init(repoPath: String = "", pythonPath: String = "/usr/bin/python3",
+         fdbHome: String = "", showWalkthrough: Bool = false,
+         walkthroughDismissed: Bool = false, introSeen: Bool = false) {
+        self.repoPath = repoPath
+        self.pythonPath = pythonPath
+        self.fdbHome = fdbHome
+        self.showWalkthrough = showWalkthrough
+        self.walkthroughDismissed = walkthroughDismissed
+        self.introSeen = introSeen
+    }
+
     /// The folder state.json lives in: the configured one, or the tool's own default.
     var homeFolder: String {
         if !fdbHome.isEmpty { return (fdbHome as NSString).expandingTildeInPath }

@@ -2,180 +2,246 @@
 // ProfilePages, ProfilePrefill, MailboxPages, LaunchGate, FormSeed,
 // ScreenRunGate and the Walkthrough status words. Views render; these
 // decide — and these tests are where a wrong decision is caught.
+//
+// Swift Testing pilot: pure decision types only. Tests that touch
+// Config/UserDefaults stay on XCTest until the Config seam is used
+// everywhere; never mix XCTAssert* into a @Test (a failing assertion
+// inside @Test silently passes).
 
-import XCTest
+import Testing
 @testable import FDBApp
 
-final class ExtractedDecisionsTests: XCTestCase {
+@Suite("Extracted decisions")
+struct ExtractedDecisionsTests {
 
     // MARK: ProfilePages
 
-    func test_profile_pages_keep_identity_domains_and_locations_apart() {
-        XCTAssertEqual(ProfilePages.all.map(\.title),
-                       ["Name and email", "Your domains (optional)", "Mailing location",
-                        "Legal jurisdiction location"])
-        XCTAssertEqual(ProfilePages.all[0].ids, ["name", "email", "email2", "reply_only"],
-                       "the domain fields no longer ride on page 1")
-        XCTAssertEqual(ProfilePages.all[1].ids, ["alias_domain", "own_domain"])
-        XCTAssertEqual(ProfilePages.all[2].ids, ["country", "region", "city"])
-        XCTAssertEqual(ProfilePages.all[3].ids, ["country", "region", "city"])
-        XCTAssertEqual(ProfilePages.page(at: -1).title, "Name and email")
-        XCTAssertEqual(ProfilePages.page(at: 99).title, "Legal jurisdiction location")
-        XCTAssertEqual(ProfilePages.pageLabel(at: 1), "page 2 of 4")
+    @Test("profile pages keep identity, domains and locations apart")
+    func profilePagesKeepIdentityDomainsAndLocationsApart() {
+        #expect(ProfilePages.all.map(\.title) == ["Name and email", "Your domains (optional)", "Mailing location",
+                         "Legal jurisdiction location"])
+        #expect(ProfilePages.all[0].ids == ["name", "email", "email2", "reply_only"],
+                "the domain fields no longer ride on page 1")
+        #expect(ProfilePages.all[1].ids == ["alias_domain", "own_domain"])
+        #expect(ProfilePages.all[2].ids == ["country", "region", "city"])
+        #expect(ProfilePages.all[3].ids == ["country", "region", "city"])
+        #expect(ProfilePages.page(at: -1).title == "Name and email")
+        #expect(ProfilePages.page(at: 99).title == "Legal jurisdiction location")
+        #expect(ProfilePages.pageLabel(at: 1) == "page 2 of 4")
     }
 
-    func test_profile_page_problem_validates_on_tap_only() {
-        XCTAssertEqual(ProfilePages.problem(page: 0, text: ["name": "123"], emailEntries: ["a@b.c"]),
-                       "The tool needs a name for the letters.")
-        XCTAssertEqual(ProfilePages.problem(page: 0, text: ["name": "Avery"], emailEntries: []),
-                       "Give at least one email address.")
-        XCTAssertNil(ProfilePages.problem(page: 0, text: ["name": "Avery"], emailEntries: ["a@b.c"]))
-        XCTAssertNil(ProfilePages.problem(page: 1, text: [:], emailEntries: []),
-                     "the domains page is all optional")
-        XCTAssertEqual(ProfilePages.problem(page: 2, text: [:], emailEntries: []),
-                       "Pick a country or territory.")
-        XCTAssertNil(ProfilePages.problem(page: 2, text: ["country": "United States"], emailEntries: []))
-        XCTAssertNil(ProfilePages.problem(page: 3, text: [:], emailEntries: []))
+    struct ProfileProblemCase: Sendable {
+        let page: Int
+        let text: [String: String]
+        let emailEntries: [String]
+        let expected: String?
     }
 
-    func test_email_answers_join_the_list_top_first() {
-        XCTAssertNil(ProfilePages.emailAnswers(from: []))
-        XCTAssertEqual(ProfilePages.emailAnswers(from: ["a@b.c"])?.email, "a@b.c")
-        XCTAssertEqual(ProfilePages.emailAnswers(from: ["a@b.c"])?.email2, "")
+    @Test("profile page problem validates on tap only", arguments: [
+        ProfileProblemCase(page: 0, text: ["name": "123"], emailEntries: ["a@b.c"],
+                           expected: "The tool needs a name for the letters."),
+        ProfileProblemCase(page: 0, text: ["name": "Avery"], emailEntries: [],
+                           expected: "Give at least one email address."),
+        ProfileProblemCase(page: 0, text: ["name": "Avery"], emailEntries: ["a@b.c"], expected: nil),
+        ProfileProblemCase(page: 1, text: [:], emailEntries: [], expected: nil),
+        ProfileProblemCase(page: 2, text: [:], emailEntries: [],
+                           expected: "Pick a country or territory."),
+        ProfileProblemCase(page: 2, text: ["country": "United States"], emailEntries: [], expected: nil),
+        ProfileProblemCase(page: 3, text: [:], emailEntries: [], expected: nil),
+    ])
+    func profilePageProblemValidatesOnTapOnly(_ c: ProfileProblemCase) {
+        #expect(ProfilePages.problem(page: c.page, text: c.text, emailEntries: c.emailEntries) == c.expected)
+    }
+
+    @Test("email answers join the list top first")
+    func emailAnswersJoinTheListTopFirst() {
+        #expect(ProfilePages.emailAnswers(from: []) == nil)
+        #expect(ProfilePages.emailAnswers(from: ["a@b.c"])?.email == "a@b.c")
+        #expect(ProfilePages.emailAnswers(from: ["a@b.c"])?.email2 == "")
         let answers = ProfilePages.emailAnswers(from: ["a@b.c", "a2@b.c", "a3@b.c"])
-        XCTAssertEqual(answers?.email, "a@b.c")
-        XCTAssertEqual(answers?.email2, "a2@b.c, a3@b.c")
+        #expect(answers?.email == "a@b.c")
+        #expect(answers?.email2 == "a2@b.c, a3@b.c")
     }
 
-    func test_place_derivation_preserves_an_unedited_saved_place() {
-        XCTAssertEqual(ProfilePages.place(mailingCountry: "United States", mailingRegion: "Oregon",
-                                          jurisdictionCountry: "", jurisdictionRegion: "",
-                                          sameAsMailing: true, jurisdictionEdited: false,
-                                          preservedPlace: ""),
-                       "oregon")
-        XCTAssertEqual(ProfilePages.place(mailingCountry: "United States", mailingRegion: "Oregon",
-                                          jurisdictionCountry: "United States", jurisdictionRegion: "California",
-                                          sameAsMailing: false, jurisdictionEdited: true,
-                                          preservedPlace: "oregon"),
-                       "california", "an edited jurisdiction derives its own place")
-        XCTAssertEqual(ProfilePages.place(mailingCountry: "United States", mailingRegion: "Oregon",
-                                          jurisdictionCountry: "United States", jurisdictionRegion: "California",
-                                          sameAsMailing: false, jurisdictionEdited: false,
-                                          preservedPlace: "oregon"),
-                       "oregon", "an unedited jurisdiction keeps the saved place")
-        XCTAssertEqual(ProfilePages.place(mailingCountry: "United States", mailingRegion: "Oregon",
-                                          jurisdictionCountry: "United States", jurisdictionRegion: "California",
-                                          sameAsMailing: false, jurisdictionEdited: false,
-                                          preservedPlace: ""),
-                       "california", "nothing saved to preserve: derive")
+    struct PlaceCase: Sendable {
+        let mailingCountry: String
+        let mailingRegion: String
+        let jurisdictionCountry: String
+        let jurisdictionRegion: String
+        let sameAsMailing: Bool
+        let jurisdictionEdited: Bool
+        let preservedPlace: String
+        let expected: String
     }
 
-    func test_prefill_restores_a_matching_jurisdiction_as_same_as_mailing() {
+    @Test("place derivation preserves an unedited saved place", arguments: [
+        PlaceCase(mailingCountry: "United States", mailingRegion: "Oregon",
+                  jurisdictionCountry: "", jurisdictionRegion: "",
+                  sameAsMailing: true, jurisdictionEdited: false, preservedPlace: "",
+                  expected: "oregon"),
+        PlaceCase(mailingCountry: "United States", mailingRegion: "Oregon",
+                  jurisdictionCountry: "United States", jurisdictionRegion: "California",
+                  sameAsMailing: false, jurisdictionEdited: true, preservedPlace: "oregon",
+                  expected: "california"),
+        PlaceCase(mailingCountry: "United States", mailingRegion: "Oregon",
+                  jurisdictionCountry: "United States", jurisdictionRegion: "California",
+                  sameAsMailing: false, jurisdictionEdited: false, preservedPlace: "oregon",
+                  expected: "oregon"),
+        PlaceCase(mailingCountry: "United States", mailingRegion: "Oregon",
+                  jurisdictionCountry: "United States", jurisdictionRegion: "California",
+                  sameAsMailing: false, jurisdictionEdited: false, preservedPlace: "",
+                  expected: "california"),
+    ])
+    func placeDerivationPreservesAnUneditedSavedPlace(_ c: PlaceCase) {
+        #expect(ProfilePages.place(mailingCountry: c.mailingCountry, mailingRegion: c.mailingRegion,
+                                   jurisdictionCountry: c.jurisdictionCountry,
+                                   jurisdictionRegion: c.jurisdictionRegion,
+                                   sameAsMailing: c.sameAsMailing,
+                                   jurisdictionEdited: c.jurisdictionEdited,
+                                   preservedPlace: c.preservedPlace) == c.expected)
+    }
+
+    @Test("prefill restores a matching jurisdiction as same as mailing")
+    func prefillRestoresAMatchingJurisdictionAsSameAsMailing() {
         var summary = Summary()
         summary.name = "Avery"; summary.country = "United States"; summary.region = "Oregon"
         summary.city = "Salem"; summary.place = "oregon"
         summary.aliasDomain = "optout.example.com"; summary.ownDomain = "example.com"
         summary.replyOnly = true; summary.emails = ["a@b.c", "a2@b.c"]
         let prefill = ProfilePrefill.make(from: summary)
-        XCTAssertTrue(prefill.sameAsMailing)
-        XCTAssertEqual(prefill.jurisdictionText, [:])
-        XCTAssertTrue(prefill.aliasDomainEnabled)
-        XCTAssertTrue(prefill.ownDomainEnabled)
-        XCTAssertEqual(prefill.savedAliasDomain, "optout.example.com")
-        XCTAssertEqual(prefill.emailEntries, ["a@b.c", "a2@b.c"])
-        XCTAssertEqual(prefill.text["country"], "United States")
-        XCTAssertEqual(prefill.toggles["reply_only"], true)
+        #expect(prefill.sameAsMailing)
+        #expect(prefill.jurisdictionText == [:])
+        #expect(prefill.aliasDomainEnabled)
+        #expect(prefill.ownDomainEnabled)
+        #expect(prefill.savedAliasDomain == "optout.example.com")
+        #expect(prefill.emailEntries == ["a@b.c", "a2@b.c"])
+        #expect(prefill.text["country"] == "United States")
+        #expect(prefill.toggles["reply_only"] == true)
     }
 
-    func test_prefill_preserves_a_place_from_a_different_jurisdiction() {
+    @Test("prefill preserves a place from a different jurisdiction")
+    func prefillPreservesAPlaceFromADifferentJurisdiction() {
         var summary = Summary()
         summary.country = "United States"; summary.region = "Oregon"; summary.city = "Salem"
         summary.place = "california"
         let prefill = ProfilePrefill.make(from: summary)
-        XCTAssertFalse(prefill.sameAsMailing)
-        XCTAssertEqual(prefill.jurisdictionText,
-                       ["country": "United States", "region": "Oregon", "city": "Salem"])
-        XCTAssertFalse(prefill.jurisdictionEdited)
-        XCTAssertEqual(prefill.preservedPlace, "california")
-        XCTAssertFalse(prefill.aliasDomainEnabled, "no saved domain: the checkbox starts off")
+        #expect(!prefill.sameAsMailing)
+        #expect(prefill.jurisdictionText == ["country": "United States", "region": "Oregon", "city": "Salem"])
+        #expect(!prefill.jurisdictionEdited)
+        #expect(prefill.preservedPlace == "california")
+        #expect(!prefill.aliasDomainEnabled, "no saved domain: the checkbox starts off")
     }
 
     // MARK: MailboxPages
 
-    func test_mailbox_pages_follow_the_provider() {
-        XCTAssertEqual(MailboxPages.pages(provider: "smtp").map(\.title),
-                       ["Email address", "Sending (SMTP)", "Reading (IMAP)"])
-        XCTAssertEqual(MailboxPages.pages(provider: "bridge").count, 3)
-        XCTAssertEqual(MailboxPages.pages(provider: "graph").map(\.ids),
-                       [["mailbox_address", "mailbox_other_email", "provider"],
-                        ["oauth_id", "tenant", "remember"]])
-        XCTAssertEqual(MailboxPages.pages(provider: "gmail").map(\.ids),
-                       [["mailbox_address", "mailbox_other_email", "provider"],
-                        ["oauth_id", "remember"]])
-        XCTAssertEqual(MailboxPages.pages(provider: "clear").map(\.title), ["Mailbox"])
+    struct MailboxPagesCase: Sendable {
+        let provider: String
+        let titles: [String]
+        let ids: [[String]]?
     }
 
-    func test_mailbox_page_problem_requires_address_then_servers() {
-        XCTAssertNil(MailboxPages.problem(page: 0, text: ["provider": "clear"]))
-        XCTAssertEqual(MailboxPages.problem(page: 0, text: ["mailbox_address": MailServers.otherSentinel,
-                                                        "mailbox_other_email": ""]),
-                       "Give the email address for Other.")
-        XCTAssertNil(MailboxPages.problem(page: 0, text: ["mailbox_address": MailServers.otherSentinel,
-                                                      "mailbox_other_email": "a@b.c"]))
-        XCTAssertNil(MailboxPages.problem(page: 0, text: ["mailbox_address": "a@b.c"]))
-        XCTAssertEqual(MailboxPages.problem(page: 1, text: ["provider": "smtp"]), "Give the SMTP server.")
-        XCTAssertEqual(MailboxPages.problem(page: 1, text: ["provider": "bridge"]), "Give the SMTP server.")
-        XCTAssertNil(MailboxPages.problem(page: 1, text: ["provider": "gmail"]),
-                     "sign-in pages have no server field")
-        XCTAssertEqual(MailboxPages.problem(page: 2, text: ["provider": "smtp"]), "Give the IMAP server.")
+    @Test("mailbox pages follow the provider", arguments: [
+        MailboxPagesCase(provider: "smtp",
+                         titles: ["Email address", "Sending (SMTP)", "Reading (IMAP)"], ids: nil),
+        MailboxPagesCase(provider: "bridge",
+                         titles: ["Email address", "Sending (SMTP)", "Reading (IMAP)"], ids: nil),
+        MailboxPagesCase(provider: "graph", titles: [], ids: [
+            ["mailbox_address", "mailbox_other_email", "provider"],
+            ["oauth_id", "tenant", "remember"]]),
+        MailboxPagesCase(provider: "gmail", titles: [], ids: [
+            ["mailbox_address", "mailbox_other_email", "provider"],
+            ["oauth_id", "remember"]]),
+        MailboxPagesCase(provider: "clear", titles: ["Mailbox"], ids: nil),
+    ])
+    func mailboxPagesFollowTheProvider(_ c: MailboxPagesCase) {
+        let pages = MailboxPages.pages(provider: c.provider)
+        if !c.titles.isEmpty {
+            #expect(pages.map(\.title) == c.titles)
+        }
+        if let ids = c.ids {
+            #expect(pages.map(\.ids) == ids)
+        }
     }
 
-    func test_resolved_address_uses_the_typed_one_for_other() {
-        XCTAssertEqual(MailboxPages.resolvedAddress(mailboxAddress: MailServers.otherSentinel,
-                                                otherEmail: "  a@b.c  "), "a@b.c")
-        XCTAssertEqual(MailboxPages.resolvedAddress(mailboxAddress: "a@b.c", otherEmail: "x@y.z"), "a@b.c")
+    struct MailboxProblemCase: Sendable {
+        let page: Int
+        let text: [String: String]
+        let expected: String?
     }
 
-    func test_fill_follows_the_address_but_keeps_a_hand_edited_server() {
+    @Test("mailbox page problem requires address then servers", arguments: [
+        MailboxProblemCase(page: 0, text: ["provider": "clear"], expected: nil),
+        MailboxProblemCase(page: 0, text: ["mailbox_address": MailServers.otherSentinel,
+                                           "mailbox_other_email": ""],
+                           expected: "Give the email address for Other."),
+        MailboxProblemCase(page: 0, text: ["mailbox_address": MailServers.otherSentinel,
+                                           "mailbox_other_email": "a@b.c"], expected: nil),
+        MailboxProblemCase(page: 0, text: ["mailbox_address": "a@b.c"], expected: nil),
+        MailboxProblemCase(page: 1, text: ["provider": "smtp"], expected: "Give the SMTP server."),
+        MailboxProblemCase(page: 1, text: ["provider": "bridge"], expected: "Give the SMTP server."),
+        MailboxProblemCase(page: 1, text: ["provider": "gmail"], expected: nil),
+        MailboxProblemCase(page: 2, text: ["provider": "smtp"], expected: "Give the IMAP server."),
+    ])
+    func mailboxPageProblemRequiresAddressThenServers(_ c: MailboxProblemCase) {
+        #expect(MailboxPages.problem(page: c.page, text: c.text) == c.expected)
+    }
+
+    struct ResolvedAddressCase: Sendable {
+        let mailboxAddress: String
+        let otherEmail: String
+        let expected: String
+    }
+
+    @Test("resolved address uses the typed one for Other", arguments: [
+        ResolvedAddressCase(mailboxAddress: MailServers.otherSentinel, otherEmail: "  a@b.c  ",
+                            expected: "a@b.c"),
+        ResolvedAddressCase(mailboxAddress: "a@b.c", otherEmail: "x@y.z", expected: "a@b.c"),
+    ])
+    func resolvedAddressUsesTheTypedOneForOther(_ c: ResolvedAddressCase) {
+        #expect(MailboxPages.resolvedAddress(mailboxAddress: c.mailboxAddress, otherEmail: c.otherEmail) == c.expected)
+    }
+
+    @Test("fill follows the address but keeps a hand-edited server")
+    func fillFollowsTheAddressButKeepsAHandEditedServer() {
         let gmail = MailboxPages.fill(side: "smtp", provider: "smtp", email: "a@gmail.com",
                                       currentServer: "", currentSecurity: "", currentUser: "",
                                       lastSuggested: "", force: false)
-        XCTAssertEqual(gmail?.server, "smtp.gmail.com:587")
-        XCTAssertEqual(gmail?.security, "starttls")
-        XCTAssertEqual(gmail?.user, "a@gmail.com")
-        XCTAssertEqual(gmail?.lastSuggested, "smtp.gmail.com:587")
+        #expect(gmail?.server == "smtp.gmail.com:587")
+        #expect(gmail?.security == "starttls")
+        #expect(gmail?.user == "a@gmail.com")
+        #expect(gmail?.lastSuggested == "smtp.gmail.com:587")
 
         let handEdited = MailboxPages.fill(side: "smtp", provider: "smtp", email: "a@gmail.com",
                                            currentServer: "mail.example.com:25", currentSecurity: "ssl",
                                            currentUser: "old", lastSuggested: "smtp.gmail.com:587",
                                            force: false)
-        XCTAssertEqual(handEdited?.server, "mail.example.com:25", "a hand-edited server stays")
-        XCTAssertEqual(handEdited?.security, "ssl")
-        XCTAssertEqual(handEdited?.user, "a@gmail.com", "the user always follows the address")
-        XCTAssertEqual(handEdited?.lastSuggested, "smtp.gmail.com:587")
+        #expect(handEdited?.server == "mail.example.com:25", "a hand-edited server stays")
+        #expect(handEdited?.security == "ssl")
+        #expect(handEdited?.user == "a@gmail.com", "the user always follows the address")
+        #expect(handEdited?.lastSuggested == "smtp.gmail.com:587")
 
         let stillSuggested = MailboxPages.fill(side: "smtp", provider: "smtp", email: "a@gmail.com",
                                                currentServer: "smtp.gmail.com:587", currentSecurity: "starttls",
                                                currentUser: "old", lastSuggested: "smtp.gmail.com:587",
                                                force: false)
-        XCTAssertEqual(stillSuggested?.server, "smtp.gmail.com:587")
+        #expect(stillSuggested?.server == "smtp.gmail.com:587")
 
         let forced = MailboxPages.fill(side: "imap", provider: "bridge", email: "a@proton.me",
                                        currentServer: "mail.example.com:993", currentSecurity: "ssl",
                                        currentUser: "old", lastSuggested: "", force: true)
-        XCTAssertEqual(forced?.server, "127.0.0.1:1143")
+        #expect(forced?.server == "127.0.0.1:1143")
 
-        XCTAssertNil(MailboxPages.fill(side: "smtp", provider: "graph", email: "a@outlook.com",
-                                       currentServer: "", currentSecurity: "", currentUser: "",
-                                       lastSuggested: "", force: true),
-                     "sign-in providers have no side fill")
-        XCTAssertNil(MailboxPages.fill(side: "smtp", provider: "smtp", email: "",
-                                       currentServer: "", currentSecurity: "", currentUser: "",
-                                       lastSuggested: "", force: true))
-        XCTAssertNil(MailboxPages.fill(side: "smtp", provider: "smtp", email: "a@unknown.example",
-                                       currentServer: "", currentSecurity: "", currentUser: "",
-                                       lastSuggested: "", force: true),
-                     "unknown domains suggest nothing")
+        #expect(MailboxPages.fill(side: "smtp", provider: "graph", email: "a@outlook.com",
+                                  currentServer: "", currentSecurity: "", currentUser: "",
+                                  lastSuggested: "", force: true) == nil,
+                "sign-in providers have no side fill")
+        #expect(MailboxPages.fill(side: "smtp", provider: "smtp", email: "",
+                                  currentServer: "", currentSecurity: "", currentUser: "",
+                                  lastSuggested: "", force: true) == nil)
+        #expect(MailboxPages.fill(side: "smtp", provider: "smtp", email: "a@unknown.example",
+                                  currentServer: "", currentSecurity: "", currentUser: "",
+                                  lastSuggested: "", force: true) == nil,
+                "unknown domains suggest nothing")
     }
 
     // MARK: LaunchGate
@@ -187,51 +253,55 @@ final class ExtractedDecisionsTests: XCTestCase {
         return summary
     }
 
-    func test_launch_gate_shows_splash_once_before_the_walkthrough() {
-        XCTAssertEqual(LaunchGate.destination(showWalkthrough: true, walkthroughDismissed: false,
-                                              introSeen: false, load: .notSetYet,
-                                              mail: MailFacts(), skipped: []), .splash)
-        XCTAssertEqual(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
-                                              introSeen: true, load: .notSetYet,
-                                              mail: MailFacts(), skipped: []), .walkthrough)
+    @Test("launch gate shows splash once before the walkthrough")
+    func launchGateShowsSplashOnceBeforeTheWalkthrough() {
+        #expect(LaunchGate.destination(showWalkthrough: true, walkthroughDismissed: false,
+                                       introSeen: false, load: .notSetYet,
+                                       mail: MailFacts(), skipped: []) == .splash)
+        #expect(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
+                                       introSeen: true, load: .notSetYet,
+                                       mail: MailFacts(), skipped: []) == .walkthrough)
     }
 
-    func test_launch_gate_walks_until_every_step_is_done_or_skipped() {
+    @Test("launch gate walks until every step is done or skipped")
+    func launchGateWalksUntilEveryStepIsDoneOrSkipped() {
         let incomplete = Summary()
-        XCTAssertEqual(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
-                                              introSeen: true, load: .loaded(incomplete),
-                                              mail: MailFacts(), skipped: []), .walkthrough)
-        XCTAssertEqual(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
-                                              introSeen: true, load: .loaded(completeSummary()),
-                                              mail: MailFacts(exists: true), skipped: []), .main)
-        XCTAssertEqual(LaunchGate.destination(showWalkthrough: true, walkthroughDismissed: false,
-                                              introSeen: true, load: .loaded(completeSummary()),
-                                              mail: MailFacts(exists: true), skipped: []), .walkthrough,
-                       "explicit re-entry wins")
-        XCTAssertEqual(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: true,
-                                              introSeen: true, load: .loaded(incomplete),
-                                              mail: MailFacts(), skipped: []), .main)
-        XCTAssertEqual(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
-                                              introSeen: true, load: .unreadable("bad"),
-                                              mail: MailFacts(), skipped: []), .main)
+        #expect(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
+                                       introSeen: true, load: .loaded(incomplete),
+                                       mail: MailFacts(), skipped: []) == .walkthrough)
+        #expect(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
+                                       introSeen: true, load: .loaded(completeSummary()),
+                                       mail: MailFacts(exists: true), skipped: []) == .main)
+        #expect(LaunchGate.destination(showWalkthrough: true, walkthroughDismissed: false,
+                                       introSeen: true, load: .loaded(completeSummary()),
+                                       mail: MailFacts(exists: true), skipped: []) == .walkthrough,
+                "explicit re-entry wins")
+        #expect(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: true,
+                                       introSeen: true, load: .loaded(incomplete),
+                                       mail: MailFacts(), skipped: []) == .main)
+        #expect(LaunchGate.destination(showWalkthrough: false, walkthroughDismissed: false,
+                                       introSeen: true, load: .unreadable("bad"),
+                                       mail: MailFacts(), skipped: []) == .main)
     }
 
-    func test_list_download_guard_needs_a_profile_a_place_and_no_list() {
+    @Test("list download guard needs a profile, a place and no list")
+    func listDownloadGuardNeedsAProfileAPlaceAndNoList() {
         var summary = Summary()
         summary.hasProfile = true; summary.placeValid = true
-        XCTAssertTrue(LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: false))
-        XCTAssertFalse(LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: true, busy: false))
-        XCTAssertFalse(LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: true))
+        #expect(LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: false))
+        #expect(!LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: true, busy: false))
+        #expect(!LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: true))
         summary.hasList = true
-        XCTAssertFalse(LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: false))
+        #expect(!LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: false))
         summary.hasList = false; summary.placeValid = false
-        XCTAssertFalse(LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: false))
-        XCTAssertFalse(LaunchGate.shouldDownloadList(load: .notSetYet, attempted: false, busy: false))
+        #expect(!LaunchGate.shouldDownloadList(load: .loaded(summary), attempted: false, busy: false))
+        #expect(!LaunchGate.shouldDownloadList(load: .notSetYet, attempted: false, busy: false))
     }
 
     // MARK: FormSeed and ScreenRunGate
 
-    func test_form_seed_defaults_and_values_fill_untouched_fields() {
+    @Test("form seed defaults and values fill untouched fields")
+    func formSeedDefaultsAndValuesFillUntouchedFields() {
         let fields = [
             Field(id: "name", label: "Name", kind: .text),
             Field(id: "limit", label: "Limit", kind: .number),
@@ -240,69 +310,72 @@ final class ExtractedDecisionsTests: XCTestCase {
         var limitField = fields[1]; limitField.def = "20"
         var flagField = fields[2]; flagField.defOn = true
         let seeded = FormSeed.defaults(for: [fields[0], limitField, flagField])
-        XCTAssertEqual(seeded.text, ["name": "", "limit": "20"])
-        XCTAssertEqual(seeded.toggles, ["flag": true])
+        #expect(seeded.text == ["name": "", "limit": "20"])
+        #expect(seeded.toggles == ["flag": true])
 
         let values = FormSeed.values(for: [fields[0], limitField, flagField],
                                      text: ["name": "Avery"], toggles: [:])
-        XCTAssertEqual(values.text["name"], "Avery")
-        XCTAssertEqual(values.text["limit"], "20", "untouched fields take their default")
-        XCTAssertEqual(values.toggles["flag"], true)
+        #expect(values.text["name"] == "Avery")
+        #expect(values.text["limit"] == "20", "untouched fields take their default")
+        #expect(values.toggles["flag"] == true)
     }
 
-    func test_run_gate_asks_the_warning_once_and_blocks_mail_without_a_profile() {
-        XCTAssertTrue(ScreenRunGate.asksWarning(screenID: "letters",
-                                                facts: Facts(hasProfile: true, warningNeeded: true),
-                                                warningToggle: false))
-        XCTAssertFalse(ScreenRunGate.asksWarning(screenID: "letters",
-                                                 facts: Facts(hasProfile: true, warningNeeded: true),
-                                                 warningToggle: true))
-        XCTAssertFalse(ScreenRunGate.asksWarning(screenID: "send",
-                                                 facts: Facts(hasProfile: true, warningNeeded: true),
-                                                 warningToggle: false))
+    @Test("run gate asks the warning once and blocks mail without a profile")
+    func runGateAsksTheWarningOnceAndBlocksMailWithoutAProfile() {
+        #expect(ScreenRunGate.asksWarning(screenID: "letters",
+                                          facts: Facts(hasProfile: true, warningNeeded: true),
+                                          warningToggle: false))
+        #expect(!ScreenRunGate.asksWarning(screenID: "letters",
+                                           facts: Facts(hasProfile: true, warningNeeded: true),
+                                           warningToggle: true))
+        #expect(!ScreenRunGate.asksWarning(screenID: "send",
+                                           facts: Facts(hasProfile: true, warningNeeded: true),
+                                           warningToggle: false))
 
-        XCTAssertTrue(ScreenRunGate.blocksForMissingProfile(
+        #expect(ScreenRunGate.blocksForMissingProfile(
             screen: YouScreens.mailbox, facts: Facts(), values: Values(text: ["provider": "smtp"])))
-        XCTAssertFalse(ScreenRunGate.blocksForMissingProfile(
+        #expect(!ScreenRunGate.blocksForMissingProfile(
             screen: YouScreens.mailbox, facts: Facts(), values: Values(text: ["provider": "clear"])),
-            "clear is allowed without a profile")
-        XCTAssertFalse(ScreenRunGate.blocksForMissingProfile(
+                "clear is allowed without a profile")
+        #expect(!ScreenRunGate.blocksForMissingProfile(
             screen: YouScreens.mailbox, facts: Facts(hasProfile: true),
             values: Values(text: ["provider": "smtp"])))
-        XCTAssertFalse(ScreenRunGate.blocksForMissingProfile(
+        #expect(!ScreenRunGate.blocksForMissingProfile(
             screen: YouScreens.profile, facts: Facts(), values: Values()))
     }
 
     // MARK: Walkthrough status words
 
-    func test_status_words_prefer_done_then_skipped_then_current() {
+    @Test("status words prefer done, then skipped, then current")
+    func statusWordsPreferDoneThenSkippedThenCurrent() {
         var summary = Summary()
         summary.hasProfile = true; summary.placeValid = true
-        XCTAssertEqual(Walkthrough.status(of: .details, summary: summary, mail: MailFacts(),
-                                          skipped: [], isCurrent: false), "Done")
-        XCTAssertEqual(Walkthrough.status(of: .details, summary: summary, mail: MailFacts(),
-                                          skipped: ["details"], isCurrent: false), "Done",
-                       "state truth wins over a skip stamp")
-        XCTAssertEqual(Walkthrough.status(of: .mailbox, summary: summary, mail: MailFacts(),
-                                          skipped: ["mailbox"], isCurrent: true), "Skipped")
-        XCTAssertEqual(Walkthrough.status(of: .letters, summary: summary, mail: MailFacts(),
-                                          skipped: [], isCurrent: true), "In Progress")
-        XCTAssertEqual(Walkthrough.status(of: .letters, summary: summary, mail: MailFacts(),
-                                          skipped: [], isCurrent: false), "Not done")
-        XCTAssertEqual(Walkthrough.status(of: .letters, summary: nil, mail: MailFacts(),
-                                          skipped: [], isCurrent: false), "Not done")
-        XCTAssertEqual(Walkthrough.statusIcon("Done"), "checkmark.circle.fill")
-        XCTAssertEqual(Walkthrough.statusIcon("Not done"), "circle")
+        #expect(Walkthrough.status(of: .details, summary: summary, mail: MailFacts(),
+                                   skipped: [], isCurrent: false) == "Done")
+        #expect(Walkthrough.status(of: .details, summary: summary, mail: MailFacts(),
+                                   skipped: ["details"], isCurrent: false) == "Done",
+                "state truth wins over a skip stamp")
+        #expect(Walkthrough.status(of: .mailbox, summary: summary, mail: MailFacts(),
+                                   skipped: ["mailbox"], isCurrent: true) == "Skipped")
+        #expect(Walkthrough.status(of: .letters, summary: summary, mail: MailFacts(),
+                                   skipped: [], isCurrent: true) == "In Progress")
+        #expect(Walkthrough.status(of: .letters, summary: summary, mail: MailFacts(),
+                                   skipped: [], isCurrent: false) == "Not done")
+        #expect(Walkthrough.status(of: .letters, summary: nil, mail: MailFacts(),
+                                   skipped: [], isCurrent: false) == "Not done")
+        #expect(Walkthrough.statusIcon("Done") == "checkmark.circle.fill")
+        #expect(Walkthrough.statusIcon("Not done") == "circle")
     }
 
-    func test_completed_count_counts_done_and_skipped_only() {
+    @Test("completed count counts done and skipped only")
+    func completedCountCountsDoneAndSkippedOnly() {
         var summary = Summary()
         summary.hasProfile = true; summary.placeValid = true
-        XCTAssertEqual(Walkthrough.completedCount(summary: summary, mail: MailFacts(),
-                                                  skipped: ["mailbox"], selected: .letters), 2)
-        XCTAssertEqual(Walkthrough.completedCount(summary: nil, mail: MailFacts(),
-                                                  skipped: [], selected: .details), 0)
-        XCTAssertTrue(Walkthrough.setupStarted(summary: nil, mail: MailFacts(), skipped: ["send"]))
-        XCTAssertFalse(Walkthrough.setupStarted(summary: nil, mail: MailFacts(), skipped: []))
+        #expect(Walkthrough.completedCount(summary: summary, mail: MailFacts(),
+                                           skipped: ["mailbox"], selected: .letters) == 2)
+        #expect(Walkthrough.completedCount(summary: nil, mail: MailFacts(),
+                                           skipped: [], selected: .details) == 0)
+        #expect(Walkthrough.setupStarted(summary: nil, mail: MailFacts(), skipped: ["send"]))
+        #expect(!Walkthrough.setupStarted(summary: nil, mail: MailFacts(), skipped: []))
     }
 }

@@ -43,10 +43,7 @@ final class ToolTests: XCTestCase {
         let checkout = NSTemporaryDirectory() + "checkout-\(UUID().uuidString)"
         try? FileManager.default.createDirectory(atPath: checkout, withIntermediateDirectories: true)
         try? "".write(toFile: checkout + "/fuck_data_brokers.py", atomically: true, encoding: .utf8)
-        let config = Config()
-        config.pythonPath = "/usr/bin/python3"
-        config.repoPath = checkout
-        config.fdbHome = home
+        let config = Config(repoPath: checkout, pythonPath: "/usr/bin/python3", fdbHome: home)
         let fake = FakeExecutor(result: result)
         let tool = Tool(config: config, executor: { program, arguments, environment, stdin in
             await fake.execute(program: program, arguments: arguments, environment: environment, stdin: stdin)

@@ -41,8 +41,7 @@ final class InfraTests: XCTestCase {
 
     @MainActor
     func test_send_page_file_is_the_outbox_page_letters_writes() {
-        let config = Config()
-        config.fdbHome = "/tmp/fdb-home-test"
+        let config = Config(fdbHome: "/tmp/fdb-home-test")
         XCTAssertEqual(config.sendPageFile, "/tmp/fdb-home-test/outbox/send.html")
     }
 

@@ -14,6 +14,9 @@ Checks, in order:
 3. Generated data — Places.swift matches laws.PLACES (gen_places --check).
 4. Pin suites — the Python tests that pin the app's embedded copies of
    CLI data (places, kinds, screen prompt order, contract shape).
+5. Mixed assertions — no XCTest assertion inside a Swift Testing file
+   (and no #expect inside an XCTestCase): a failing assertion across
+   frameworks silently passes.
 
 Exit code 0 means clean. Anything else names the check that failed.
 The check restores any file it regenerated, so it leaves the tree as found.
@@ -93,8 +96,26 @@ def check_pin_suites() -> bool:
     return True
 
 
+def check_mixed_assertions() -> bool:
+    import re
+    bad = []
+    for path in sorted((ROOT / 'macos' / 'Tests' / 'FDBAppTests').glob('*.swift')):
+        code = '\n'.join(line for line in path.read_text().splitlines()
+                         if not line.lstrip().startswith('//'))
+        if 'import Testing' in code and re.search(r'\bXCTAssert', code):
+            bad.append(f'{path.name}: XCTest assertion in a Swift Testing file')
+        if 'import XCTest' in code and '#expect' in code:
+            bad.append(f'{path.name}: #expect in an XCTest file')
+    if bad:
+        print('FAIL mixed assertions:\n' + '\n'.join(bad))
+        return False
+    print('PASS mixed assertions: Swift Testing and XCTest files stay separate')
+    return True
+
+
 def main() -> int:
-    checks = [check_isolation, check_contract, check_places, check_pin_suites]
+    checks = [check_isolation, check_contract, check_places, check_pin_suites,
+              check_mixed_assertions]
     results = []
     for check in checks:
         try:
