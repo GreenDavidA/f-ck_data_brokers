@@ -400,6 +400,7 @@ struct FieldControl: View {
                     }
                 }
                 .accessibilityLabel(displayLabel)
+                .accessibilityIdentifier("field.\(field.id)")
                 .onAppear {
                     if textValue.isEmpty {
                         textValue = addressOptions.first ?? MailServers.otherSentinel
@@ -414,6 +415,7 @@ struct FieldControl: View {
                     }
                 }
                 .accessibilityLabel(displayLabel)
+                .accessibilityIdentifier("field.\(field.id)")
                 .onAppear {
                     if !subdivisionOptions.contains(textValue) {
                         textValue = subdivisionOptions.first ?? ""
@@ -428,26 +430,33 @@ struct FieldControl: View {
                 HStack {
                     TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
                         .accessibilityLabel(displayLabel)
+                        .accessibilityIdentifier("field.\(field.id)")
                     Button("Clear") { textValue = "-" }
+                        .accessibilityIdentifier("field.\(field.id).clear")
                 }
             } else {
                 TextField(labelAbove ? "" : displayLabel, text: textBinding(), prompt: Text(field.placeholder))
                     .accessibilityLabel(displayLabel)
+                    .accessibilityIdentifier("field.\(field.id)")
                     .focused($focused)
                     .onChange(of: focused) { if !focused { onBlur?() } }
             }
         case .secret:
             SecureField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
                 .accessibilityLabel(displayLabel)
+                .accessibilityIdentifier("field.\(field.id)")
         case .area:
             VStack(alignment: .leading, spacing: 4) {
                 if !labelAbove { Text(displayLabel).font(.callout) }
                 TextEditor(text: $textValue).font(.system(.body, design: .monospaced)).frame(height: 120)
+                    .accessibilityIdentifier("field.\(field.id)")
             }
         case .number:
             TextField(labelAbove ? "" : displayLabel, text: $textValue, prompt: Text(field.placeholder))
+                .accessibilityIdentifier("field.\(field.id)")
         case .toggle:
             Toggle(labelAbove ? "" : displayLabel, isOn: $toggleValue)
+                .accessibilityIdentifier("field.\(field.id)")
                 .disabled(disabled)
         case .choice(let options):
             Picker(labelAbove ? "" : displayLabel, selection: $textValue) {
@@ -455,6 +464,7 @@ struct FieldControl: View {
                     Text(option.isEmpty ? "(leave blank)" : (field.choiceLabels[option] ?? option)).tag(option)
                 }
             }
+            .accessibilityIdentifier("field.\(field.id)")
         }
     }
 
@@ -512,6 +522,7 @@ struct LetterLimitControl: View {
                 Text("\(intValue.wrappedValue) letters")
             }
             .accessibilityLabel(label)
+            .accessibilityIdentifier("letter-limit")
             .onAppear { value = String(LetterLimit.clamped(value)) }
         }
     }
@@ -609,17 +620,20 @@ struct ScreenView: View {
                     HStack {
                         Button("Back") { lettersPage -= 1 }
                             .buttonStyle(.borderless)
+                            .accessibilityIdentifier("screen.back")
                             .disabled(lettersPage == 0 || tool.busy)
                         Spacer()
                         if lettersPage + 1 < lettersPages.count {
                             Button("Next") { lettersNext() }
                                 .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("screen.next")
                                 .disabled(tool.busy)
                         } else {
                             Button { run() } label: {
                                 Label("Run", systemImage: "play.fill")
                             }
                             .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("screen.run")
                             .disabled(tool.busy)
                             .keyboardShortcut(.defaultAction)
                         }
@@ -631,6 +645,7 @@ struct ScreenView: View {
                             Label("Run", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("screen.run")
                         .disabled(tool.busy)
                         .keyboardShortcut(.defaultAction)
                         if tool.busy { ProgressView().controlSize(.small) }

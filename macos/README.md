@@ -134,9 +134,17 @@ tested directly.
 Pure-decision suites run on Swift Testing (`@Suite`/`@Test`, parameterized where the cases are
 tables); suites that touch `Config`, files or the executor stay on XCTest. Never mix the two in
 one file: a failing `XCTAssert*` inside a `@Test` (or `#expect` inside an `XCTestCase`) silently
-passes. `scripts/check-drift.py` check 5 polices that separation. A wrong command piped to the
-CLI is the worse failure mode, so piping (`ToolTests`, `MappingTests`) is tested before rendering;
-there is no view-rendering test framework.
+passes. `scripts/check-drift.py` check 5 polices that separation.
+
+Three layers cover the CLI boundary, each isolated from the next:
+`MappingTests` pins what a screen *would* pipe; `ToolTests` pins the executor seam (fake
+executor, no subprocess); `LiveCLITests` pipes `Screen.build` output through the real CLI into a
+throwaway `FDB_HOME` and asserts what the tool actually saved (no network commands). UI behaviour
+is tested with ViewInspector (test-only dependency, never linked into the app): `ViewTests`
+renders `FieldControl`/`LetterLimitControl`/`ScreenView` against a fake executor and drives them
+by `.accessibilityIdentifier` (`field.<id>`, `screen.run`/`next`/`back`, `letter-limit`).
+There is still no black-box driver (XCUITest/Appium): that needs a UI test target or a
+permission-granted host, and is a separate decision from these layers.
 
 ## What is NOT here
 
