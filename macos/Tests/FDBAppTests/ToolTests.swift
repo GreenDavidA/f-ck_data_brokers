@@ -24,15 +24,13 @@ final class FakeExecutor: @unchecked Sendable {
     }
 
     var calls: [Call] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
+        lock.withLock { recorded }
     }
 
     func execute(program: [String], arguments: [String], environment: [String: String], stdin: String?) async -> ToolResult {
-        lock.lock()
-        recorded.append(Call(program: program, arguments: arguments, environment: environment, stdin: stdin))
-        lock.unlock()
+        lock.withLock {
+            recorded.append(Call(program: program, arguments: arguments, environment: environment, stdin: stdin))
+        }
         return result
     }
 }

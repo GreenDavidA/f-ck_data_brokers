@@ -5,8 +5,8 @@
 
 import SwiftUI
 
-struct Field: Identifiable {
-    enum Kind: Equatable { case text, secret, area, number, toggle, choice([String]) }
+struct Field: Identifiable, Sendable {
+    enum Kind: Equatable, Sendable { case text, secret, area, number, toggle, choice([String]) }
     let id: String
     let label: String
     let kind: Kind
@@ -22,14 +22,14 @@ struct Field: Identifiable {
     var choiceLabels: [String: String] = [:]
 }
 
-struct Values {
+struct Values: Sendable {
     var text: [String: String] = [:]
     var toggles: [String: Bool] = [:]
     func v(_ key: String) -> String { (text[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     func on(_ key: String) -> Bool { toggles[key] ?? false }
 }
 
-struct Run {
+struct Run: Sendable {
     let argv: [String]
     var stdin: String? = nil
 
@@ -41,19 +41,19 @@ struct Run {
 }
 
 /// What the app knows from state.json that changes which prompts a command will ask.
-struct Facts: Equatable {
+struct Facts: Equatable, Sendable {
     var hasProfile = false
     var warningNeeded = false
 }
 
-struct Screen: Identifiable {
+struct Screen: Identifiable, Sendable {
     let id: String
     let title: String
     let blurb: String
     let fields: [Field]
-    let build: (Values, Facts) -> Run
+    let build: @Sendable (Values, Facts) -> Run
     /// Says why not to run, when the answer would only be rejected by the tool after some typing.
-    var check: (Values) -> String? = { _ in nil }
+    var check: @Sendable (Values) -> String? = { _ in nil }
     /// Let the before/after record diff post a notification.
     var notifies = false
     /// Refuse to run before a profile exists (D11: Mailbox). A `provider` value of "clear" is exempt,
@@ -61,13 +61,13 @@ struct Screen: Identifiable {
     var requiresProfile = false
 }
 
-struct NavSubgroup: Identifiable {
+struct NavSubgroup: Identifiable, Sendable {
     let id: String
     let name: String  // empty: render flat under the group
     let screens: [Screen]
 }
 
-struct NavGroup: Identifiable {
+struct NavGroup: Identifiable, Sendable {
     let id: String
     let name: String
     let systemImage: String
