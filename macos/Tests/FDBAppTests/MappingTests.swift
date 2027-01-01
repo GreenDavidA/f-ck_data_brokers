@@ -152,6 +152,14 @@ struct MappingTests {
         let pair = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com",
                                         "email2": "avery2@example.com"], ["reply_only": true]), Facts())
         #expect(answers(pair) == ["Avery Exampleton", "avery@example.com", "avery2@example.com", "y", "", "", "", "", "", ""])
+
+        // A dash clears the saved second address, so the tool asks no
+        // reply_only question for it: no extra answer may be piped.
+        let cleared = screen.build(values(["name": "Avery Exampleton", "email": "avery@example.com",
+                                           "email2": "-", "alias_domain": "-", "own_domain": "-",
+                                           "country": "United States", "city": "Salem", "region": "Oregon",
+                                           "place": "oregon"], ["reply_only": true]), Facts())
+        #expect(answers(cleared) == ["Avery Exampleton", "avery@example.com", "-", "-", "-", "United States", "Salem", "Oregon", "oregon"])
     }
 
 @Test("Mailbox Pipes What Each Provider Asks")

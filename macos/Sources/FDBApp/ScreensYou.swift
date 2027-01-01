@@ -34,7 +34,9 @@ enum YouScreens {
         ],
         build: { v, _ in
             var answers = [v.v("name"), v.v("email"), v.v("email2")]
-            if !v.v("email2").isEmpty { answers.append(v.on("reply_only") ? "y" : "n") }  // the tool only asks this with a second address
+            // The tool only asks this with a second address — and a dash
+            // clears the saved one, so it asks nothing for "-" either.
+            if !v.v("email2").isEmpty && v.v("email2") != "-" { answers.append(v.on("reply_only") ? "y" : "n") }
             // The tool's prompt order, country, city, region — the fields are
             // shown country, region, city, so the answers are gathered back.
             answers += [v.v("alias_domain"), v.v("own_domain"), v.v("country"), v.v("city"), v.v("region"), v.v("place")]
