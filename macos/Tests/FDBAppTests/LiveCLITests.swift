@@ -897,4 +897,275 @@ final class LiveCLITests: XCTestCase {
         XCTAssertEqual(result.status, 0, "optout-all --preview refused:\n\(result.out)\n\(result.err)")
         XCTAssertTrue(result.out.contains("Oregon"), "preview must name the profile's place:\n\(String(result.out.prefix(200)))")
     }
+
+    func test_optout_all_drafts_only_saves_drafts_and_sends_nothing() async throws {
+        try await saveProfile()
+        let built = LetterScreens.optoutAll.build(Values(text: ["answers": "D"], toggles: [:]), Facts())
+        let result = await run(built)
+        XCTAssertEqual(result.status, 0, "optout-all D refused:\n\(result.out)\n\(result.err)")
+        XCTAssertTrue(result.out.contains("Drafts saved. Nothing sent."), "D must save drafts without sending:\n\(result.out)")
+        XCTAssertFalse(try draftBrokers().isEmpty, "D must write the batch's drafts")
+    }
+
+    // MARK: Mocked mailbox (SMTP + IMAP stand-ins, implicit TLS)
+
+    private struct MockMail {
+        let process: Process
+        let smtpPort: Int
+        let imapPort: Int
+        let logPath: String
+        let certPath: String
+        func stop() { process.terminate() }
+    }
+
+    private func runCommandSync(_ program: [String], arguments: [String]) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: program[0])
+        process.arguments = Array(program.dropFirst()) + arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    private func startMockMail(refuse: [String] = [], messages: [String] = []) throws -> MockMail {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { root = root.deletingLastPathComponent() }
+        let fixture = root.appendingPathComponent("macos/Tests/FDBAppTests/Fixtures/mock_mail.py").path
+        let dir = NSTemporaryDirectory() + "fdb-mock-" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let cert = dir + "/cert.pem", key = dir + "/key.pem"
+        for candidate in ["/opt/homebrew/bin/openssl", "/usr/bin/openssl", "/usr/local/bin/openssl"] {
+            if FileManager.default.isExecutableFile(atPath: candidate) {
+                XCTAssertEqual(runCommandSync([candidate], arguments: ["req", "-x509", "-newkey", "rsa:2048",
+                        "-keyout", key, "-out", cert, "-days", "1", "-nodes",
+                        "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"]), 0)
+                break
+            }
+        }
+        XCTAssertTrue(FileManager.default.isReadableFile(atPath: cert), "openssl must make the mock cert")
+        let smtpPort = Int.random(in: 25000...45000)
+        var imapPort = Int.random(in: 25000...45000)
+        while imapPort == smtpPort { imapPort = Int.random(in: 25000...45000) }
+        let logPath = dir + "/mock.jsonl"
+        let messagesPath = dir + "/messages.json"
+        try JSONSerialization.data(withJSONObject: messages).write(to: URL(fileURLWithPath: messagesPath))
+        let readyPath = dir + "/ready"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: python)
+        var arguments = [fixture, "--smtp-port", "\(smtpPort)", "--imap-port", "\(imapPort)",
+                         "--cert", cert, "--key", key, "--log", logPath,
+                         "--messages", messagesPath, "--ready", readyPath]
+        if !refuse.isEmpty { arguments += ["--refuse", refuse.joined(separator: ",")] }
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        var waited = 0.0
+        while !FileManager.default.isReadableFile(atPath: readyPath) && waited < 10 {
+            Thread.sleep(forTimeInterval: 0.1)
+            waited += 0.1
+        }
+        XCTAssertTrue(FileManager.default.isReadableFile(atPath: readyPath), "mock mail servers did not start")
+        return MockMail(process: process, smtpPort: smtpPort, imapPort: imapPort, logPath: logPath, certPath: cert)
+    }
+
+    private func writeMockMailSettings(_ mock: MockMail) throws {
+        let mail: [String: Any] = [
+            "email": "avery@example.com", "transport": "smtp",
+            "SMTP": ["server": "127.0.0.1:\(mock.smtpPort)", "security": "ssl", "user": "avery@example.com"],
+            "IMAP": ["server": "127.0.0.1:\(mock.imapPort)", "security": "ssl", "user": "avery@example.com"],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: mail)
+        try data.write(to: URL(fileURLWithPath: home + "/mail.json"))
+    }
+
+    private func runWithMock(_ mock: MockMail, _ run: Run, smtpPassword: String = "smtp-test-pass",
+                             imapPassword: String = "imap-test-pass") async -> ToolResult {
+        var environment = Tool.environment(home: home)
+        environment["FDB_SMTP_PASS"] = smtpPassword
+        environment["FDB_IMAP_PASS"] = imapPassword
+        environment["FDB_MAIL_CA_FILE"] = mock.certPath
+        return await Tool.execute(program: [python, launcher], arguments: run.argv,
+                                  environment: environment, stdin: run.stdin)
+    }
+
+    private func mockLog(_ mock: MockMail) throws -> [[String: Any]] {
+        guard let text = try? String(contentsOfFile: mock.logPath) else { return [] }
+        return text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    }
+
+    private func mockMessages(_ mock: MockMail) throws -> [String] {
+        try mockLog(mock).filter { $0["kind"] as? String == "smtp_message" }
+            .compactMap { $0["raw"] as? String }
+    }
+
+    func test_send_screen_sends_drafts_through_mock_smtp() async throws {
+        try await saveProfile()
+        try seedBrokers()
+        _ = await run(lettersRun())
+        let mock = try startMockMail()
+        defer { mock.stop() }
+        try writeMockMailSettings(mock)
+        let built = LetterScreens.send.build(Values(text: ["limit": "20"], toggles: [:]), Facts())
+        let result = await runWithMock(mock, built)
+        XCTAssertEqual(result.status, 0, "send refused the mock mailbox:\n\(result.out)\n\(result.err)")
+        XCTAssertTrue(result.out.contains("Sent:"), "send must report what went out:\n\(result.out)")
+        let sent = try mockMessages(mock)
+        XCTAssertEqual(sent.count, 2, "both drafts must reach the mock server")
+        XCTAssertTrue(sent.contains { $0.contains("privacy@alpha.example.com") })
+        XCTAssertTrue(sent.contains { $0.contains("privacy@beta.example.com") })
+        let state = try loadState()
+        let requests = try XCTUnwrap(state["requests"] as? [String: [String: Any]])
+        XCTAssertTrue(requests.values.allSatisfy { ($0["sent_at"] as? Int ?? 0) > 0 }, "sent drafts must be recorded as sent")
+    }
+
+    func test_send_refused_broker_address_is_recorded_as_bounced() async throws {
+        try await saveProfile()
+        try seedBrokers()
+        _ = await run(lettersRun())
+        let mock = try startMockMail(refuse: ["privacy@beta.example.com"])
+        defer { mock.stop() }
+        try writeMockMailSettings(mock)
+        let built = LetterScreens.send.build(Values(text: ["limit": "20"], toggles: [:]), Facts())
+        let result = await runWithMock(mock, built)
+        XCTAssertEqual(result.status, 0, "one refused address must not stop the run:\n\(result.out)\n\(result.err)")
+        XCTAssertTrue(result.out.contains("(bounced"))
+        let alpha = try requestRef(forBroker: "me-alpha")
+        let beta = try requestRef(forBroker: "me-beta")
+        XCTAssertGreaterThan(try requestSentAt(alpha), 0)
+        // A refused address whose broker has a website becomes a form
+        // sheet instead of a dead end; the refusal is still recorded.
+        XCTAssertEqual(try requestState(beta), "form")
+    }
+
+    func test_send_with_a_wrong_password_is_refused() async throws {
+        try await saveProfile()
+        try seedBrokers()
+        _ = await run(lettersRun())
+        let mock = try startMockMail()
+        defer { mock.stop() }
+        try writeMockMailSettings(mock)
+        let built = LetterScreens.send.build(Values(text: ["limit": "20"], toggles: [:]), Facts())
+        let result = await runWithMock(mock, built, smtpPassword: "wrong-password")
+        XCTAssertEqual(result.status, 1)
+        XCTAssertTrue(result.out.contains("refused that password"), "a wrong password must be said plainly:\n\(result.out)")
+        XCTAssertTrue(try mockMessages(mock).isEmpty, "nothing may be sent with a wrong password")
+    }
+
+    func test_inbox_reads_a_broker_reply_through_mock_imap() async throws {
+        try await saveProfile()
+        try seedBrokers()
+        _ = await run(lettersRun())
+        let ref = try requestRef(forBroker: "me-alpha")
+        _ = await run(LetterScreens.recordSent.build(Values(text: ["refs": ref], toggles: [:]), Facts()))
+        // RFC 5322 date, as a real broker's mail carries: the reader
+        // unpacks parsedate_tz on it, and Swift's Date description
+        // ("2027-01-01 ...") is not one.
+        let message = "From: privacy@alpha.example.com\r\nSubject: Re: deletion request [\(ref)]\r\n"
+            + "Message-ID: <reply-1@alpha.example.com>\r\nDate: 01 Jan 2027 18:05:00 +0000\r\n\r\n"
+            + "We have deleted your data for \(ref). Thank you.\r\n"
+        let mock = try startMockMail(messages: [message])
+        defer { mock.stop() }
+        try writeMockMailSettings(mock)
+        let result = await runWithMock(mock, ReplyScreens.inbox.build(Values(text: [:], toggles: [:]), Facts()))
+        XCTAssertEqual(result.status, 0, "inbox refused the mock mailbox:\n\(result.out)\n\(result.err)")
+        XCTAssertTrue(result.out.contains("They say it is done"), "the reply must be read and answered:\n\(result.out)")
+        XCTAssertEqual(try requestState(ref), "done")
+    }
+
+    func test_inbox_with_no_replies_says_so() async throws {
+        try await saveProfile()
+        try seedBrokers()
+        _ = await run(lettersRun())
+        let ref = try firstRequestRef()
+        _ = await run(LetterScreens.recordSent.build(Values(text: ["refs": ref], toggles: [:]), Facts()))
+        let mock = try startMockMail()
+        defer { mock.stop() }
+        try writeMockMailSettings(mock)
+        let result = await runWithMock(mock, ReplyScreens.inbox.build(Values(text: [:], toggles: [:]), Facts()))
+        XCTAssertEqual(result.status, 0)
+        XCTAssertTrue(result.out.contains("No new replies."))
+    }
+
+    // MARK: Hong Kong / Taiwan phone page
+
+    private func saveHongKongProfile() async throws {
+        let built = YouScreens.profile.build(Values(text: ["name": "Avery Exampleton", "email": "avery@example.com",
+                                                           "country": "Hong Kong", "city": "Hong Kong", "region": "",
+                                                           "place": "hong_kong"], toggles: [:]), Facts())
+        let result = await run(built)
+        XCTAssertEqual(result.status, 0, "setup refused the Hong Kong profile:\n\(result.out)\n\(result.err)")
+    }
+
+    private func firstRequestBody() throws -> String {
+        let state = try loadState()
+        let requests = try XCTUnwrap(state["requests"] as? [String: [String: Any]])
+        return try XCTUnwrap(requests.values.first?["body"] as? String)
+    }
+
+    // The phone page only fires for a number broker in the bundled
+    // regional list, named in full with --match: seed by downloading
+    // that list (local files for a regional place), never by hand.
+    func test_letters_phone_page_pipes_the_number_to_the_number_broker() async throws {
+        try await saveHongKongProfile()
+        let list = await run(BrokerScreens.importList.build(Values(text: [:], toggles: [:]), Facts()))
+        XCTAssertEqual(list.status, 0, "brokers refused over the Hong Kong profile:\n\(list.out)\n\(list.err)")
+        let result = await run(lettersRun(text: ["match": "HKJunkCall", "myPhone": "+85291234567"],
+                                          toggles: ["myNumber": true]))
+        XCTAssertEqual(result.status, 0, "letters refused the Hong Kong phone page:\n\(result.out)\n\(result.err)")
+        XCTAssertEqual(try draftBrokers().count, 1, "only the named number broker is written to")
+        XCTAssertTrue(try firstRequestBody().contains("+85291234567"),
+                      "the number must appear in the letter for that broker")
+    }
+
+    func test_letters_phone_page_refuses_an_invalid_number() async throws {
+        try await saveHongKongProfile()
+        let list = await run(BrokerScreens.importList.build(Values(text: [:], toggles: [:]), Facts()))
+        XCTAssertEqual(list.status, 0)
+        let result = await run(lettersRun(text: ["match": "HKJunkCall", "myPhone": "+85212345678"],
+                                          toggles: ["myNumber": true]))
+        XCTAssertEqual(result.status, 1)
+        XCTAssertTrue(result.out.contains("Enter your own local number"), "a bad number must be refused, not written:\n\(result.out)")
+        XCTAssertEqual(try draftBrokers(), [])
+    }
+
+    // MARK: OAuth providers without --remember (no browser sign-in)
+
+    func test_mailbox_graph_without_remember_saves_without_signing_in() async throws {
+        try await saveProfile()
+        let built = YouScreens.mailbox.build(Values(text: ["provider": "graph", "oauth_id": "client-1",
+                                                           "tenant": "common"], toggles: [:]), Facts())
+        let result = await run(built)
+        XCTAssertEqual(result.status, 0, "setup --mail graph without --remember must not open a browser:\n\(result.out)\n\(result.err)")
+        let mail = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Data(contentsOf: URL(fileURLWithPath: home + "/mail.json"))) as? [String: Any])
+        XCTAssertEqual(mail["transport"] as? String, "graph")
+        XCTAssertEqual(mail["client_id"] as? String, "client-1")
+        XCTAssertEqual(mail["tenant"] as? String, "common")
+    }
+
+    func test_mailbox_gmail_without_remember_saves_without_signing_in() async throws {
+        try await saveProfile()
+        let built = YouScreens.mailbox.build(Values(text: ["provider": "gmail", "oauth_id": "client-1"], toggles: [:]), Facts())
+        let result = await run(built)
+        XCTAssertEqual(result.status, 0)
+        let mail = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Data(contentsOf: URL(fileURLWithPath: home + "/mail.json"))) as? [String: Any])
+        XCTAssertEqual(mail["transport"] as? String, "gmail")
+        XCTAssertEqual(mail["client_id"] as? String, "client-1")
+        XCTAssertNil(mail["tenant"], "gmail has no tenant question")
+    }
+
+    func test_brokers_over_a_fresh_home_loads_a_list() async throws {
+        // The registry URL is a hardcoded https constant with no override,
+        // so this pins the screen's argv end to end against whatever the
+        // CLI falls back to (live registry, or the bundled list).
+        let result = await run(BrokerScreens.importList.build(Values(text: [:], toggles: [:]), Facts()))
+        XCTAssertEqual(result.status, 0, "brokers refused over a fresh home:\n\(result.out)\n\(result.err)")
+        XCTAssertTrue(result.out.contains("Loaded"), "brokers must report the load:\n\(result.out)")
+        let brokers = try XCTUnwrap(try loadState()["brokers"] as? [String: Any])
+        XCTAssertGreaterThan(brokers.count, 100)
+    }
 }
