@@ -121,6 +121,23 @@ The `state.json` decoder in `Records.swift` is the third line of defence: it rea
 needs, so an upstream rename of a record field degrades to "records cannot be read" on the Dashboard,
 never to a crash or a wrong number.
 
+## Testing and injection
+
+The package is Swift 6 (tools 6.0, strict concurrency: `Screen`/`Field`/`Run`/`Facts` are `Sendable`).
+There is no DI container: injection is by constructor at the two external boundaries only — `Tool`
+takes an executor closure (defaulting to the real `Process` runner) and `Records` takes a
+`StateFileLoading` loader. `Config` has a test init that sets explicit values without touching
+`UserDefaults`. Views keep taking the concrete `Tool`/`Records`; decisions that used to live in
+views are pure types (`ProfilePages`, `MailboxPages`, `LaunchGate`, `FormSeed`, `Walkthrough`),
+tested directly.
+
+Pure-decision suites run on Swift Testing (`@Suite`/`@Test`, parameterized where the cases are
+tables); suites that touch `Config`, files or the executor stay on XCTest. Never mix the two in
+one file: a failing `XCTAssert*` inside a `@Test` (or `#expect` inside an `XCTestCase`) silently
+passes. `scripts/check-drift.py` check 5 polices that separation. A wrong command piped to the
+CLI is the worse failure mode, so piping (`ToolTests`, `MappingTests`) is tested before rendering;
+there is no view-rendering test framework.
+
 ## What is NOT here
 
 No mail logic, no letter writing, no state editing — all of that stays in the Python CLI, where the tests are.
