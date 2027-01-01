@@ -1,19 +1,24 @@
 // The design layer: every screen must carry its own sidebar/header symbol (not the group icon),
 // so a command is identifiable by sight.
+//
+// Swift Testing: pure, no Config or I/O.
 
-import XCTest
+import Testing
 @testable import FDBApp
 
-final class DesignTests: XCTestCase {
+@Suite("Design")
+struct DesignTests {
 
-    func test_every_screen_has_a_distinct_symbol() {
+    @Test("every screen has a distinct symbol")
+    func everyScreenHasADistinctSymbol() {
         let icons = Catalog.screens.map { ScreenIcon.forID($0.id) }
-        XCTAssertEqual(icons.count, Catalog.screens.count)
-        XCTAssertFalse(icons.contains(""))
-        XCTAssertEqual(Set(icons).count, icons.count, "each screen's symbol must be its own")
+        #expect(icons.count == Catalog.screens.count)
+        #expect(!icons.contains(""))
+        #expect(Set(icons).count == icons.count, "each screen's symbol must be its own")
     }
 
-    func test_unknown_ids_fall_back_to_a_document() {
-        XCTAssertEqual(ScreenIcon.forID("no-such-screen"), "doc")
+    @Test("unknown ids fall back to a document")
+    func unknownIDsFallBackToADocument() {
+        #expect(ScreenIcon.forID("no-such-screen") == "doc")
     }
 }
