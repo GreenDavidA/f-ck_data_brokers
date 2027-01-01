@@ -1158,6 +1158,27 @@ final class LiveCLITests: XCTestCase {
         XCTAssertNil(mail["tenant"], "gmail has no tenant question")
     }
 
+    func test_auto_with_send_and_inbox_uses_the_mock_mailbox() async throws {
+        try await saveProfile()
+        // Accept the one-time warning first: a scheduled run holds new
+        // first letters until a person has answered it once.
+        _ = await run(lettersRun())
+        let mock = try startMockMail()
+        defer { mock.stop() }
+        try writeMockMailSettings(mock)
+        let built = LetterScreens.auto.build(Values(text: ["limit": "1"], toggles: ["send": true, "inbox": true]), Facts())
+        let result = await runWithMock(mock, built)
+        XCTAssertEqual(result.status, 0, "auto with the mock mailbox refused:\n\(result.out)\n\(result.err)")
+        XCTAssertTrue(result.out.contains("Letters written:"), "auto must write a letter:\n\(result.out)")
+        // auto sends up to max(limit, 20) waiting letters, so the
+        // exact count is the CLI's choice; the seeded drafts must go.
+        XCTAssertGreaterThanOrEqual(try mockMessages(mock).count, 3, "the seeded drafts plus auto's new letter go through the mock")
+        let state = try loadState()
+        let requests = try XCTUnwrap(state["requests"] as? [String: [String: Any]])
+        XCTAssertTrue(requests.values.filter { ($0["broker"] as? String ?? "").hasPrefix("me-") }
+            .allSatisfy { ($0["sent_at"] as? Int ?? 0) > 0 }, "the seeded drafts must be recorded as sent")
+    }
+
     func test_brokers_over_a_fresh_home_loads_a_list() async throws {
         // The registry URL is a hardcoded https constant with no override,
         // so this pins the screen's argv end to end against whatever the
