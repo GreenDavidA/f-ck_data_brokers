@@ -91,6 +91,28 @@ struct WalkthroughTests {
                 "every step Done: nothing unfinished to resume at")
     }
 
+    @Test("successor steps are blocked until predecessors are done or skipped")
+    func successorStepsBlockedUntilPredecessorsFinished() {
+        var summary = Summary()
+        #expect(Walkthrough.canSelect(.details, summary: summary, mail: MailFacts(), skipped: []))
+        #expect(!Walkthrough.canSelect(.mailbox, summary: summary, mail: MailFacts(), skipped: []),
+                "no profile yet: the mailbox step stays shut")
+        summary.hasProfile = true
+        summary.placeValid = true
+        #expect(Walkthrough.canSelect(.mailbox, summary: summary, mail: MailFacts(), skipped: []))
+        #expect(!Walkthrough.canSelect(.letters, summary: summary, mail: MailFacts(), skipped: []))
+        #expect(Walkthrough.canSelect(.letters, summary: summary, mail: MailFacts(), skipped: ["mailbox"]),
+                "a skipped predecessor counts as passed")
+        summary.drafts = 1
+        #expect(!Walkthrough.canSelect(.send, summary: summary, mail: MailFacts(exists: true), skipped: []),
+                "drafts written but not reviewed: Send stays shut")
+        #expect(Walkthrough.canSelect(.send, summary: summary, mail: MailFacts(exists: true), skipped: [],
+                                      reviewed: true))
+        #expect(Walkthrough.canSelect(.send, summary: summary, mail: MailFacts(exists: true), skipped: ["review"]))
+        #expect(!Walkthrough.canSelect(.letters, summary: nil, mail: MailFacts(), skipped: []),
+                "no records at all: only the first step opens")
+    }
+
     @Test("completion is done or skipped and state truth wins")
     func completionIsDoneOrSkippedAndStateTruthWins() {
         var summary = Summary()

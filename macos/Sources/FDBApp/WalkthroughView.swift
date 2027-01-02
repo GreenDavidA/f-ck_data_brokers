@@ -229,18 +229,27 @@ struct WalkthroughView: View {
         // NavigationSplitView, not HSplitView: the column width below only takes
         // effect in a split view, and an HSplitView split the window 50/50.
         return NavigationSplitView {
-            List(selection: $selectedStep) {
+            List {
                 ForEach(WalkthroughStep.allCases) { listed in
-                    HStack(spacing: 8) {
-                        Image(systemName: statusIcon(status(of: listed, isCurrent: listed == selectedStep)))
-                            .foregroundStyle(status(of: listed, isCurrent: listed == selectedStep) == "Done" ? .green
-                                : (status(of: listed, isCurrent: listed == selectedStep) == "In Progress" ? Design.accent : .secondary))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(listed.title).font(.callout)
-                            Text(status(of: listed, isCurrent: listed == selectedStep)).font(.caption).foregroundStyle(.secondary)
+                    let selectable = Walkthrough.canSelect(listed, summary: summary, mail: mail,
+                                                           skipped: WalkthroughSkip.skipped,
+                                                           reviewed: WalkthroughReview.reviewed)
+                    Button {
+                        if selectable { selectedStep = listed }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: statusIcon(status(of: listed, isCurrent: listed == selectedStep)))
+                                .foregroundStyle(status(of: listed, isCurrent: listed == selectedStep) == "Done" ? .green
+                                    : (status(of: listed, isCurrent: listed == selectedStep) == "In Progress" ? Design.accent : .secondary))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(listed.title).font(.callout)
+                                Text(status(of: listed, isCurrent: listed == selectedStep)).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
-                    .tag(listed)
+                    .buttonStyle(.plain)
+                    .disabled(!selectable)
+                    .listRowBackground(listed == selectedStep ? Color.accentColor.opacity(0.15) : Color.clear)
                 }
             }
             .listStyle(.sidebar)

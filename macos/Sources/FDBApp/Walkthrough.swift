@@ -106,6 +106,21 @@ enum Walkthrough {
         WalkthroughStep.allCases.first { !$0.isDone(summary: summary, mail: mail, reviewed: reviewed) }
     }
 
+    /// Whether a step may be opened by clicking: every earlier step is
+    /// Done or Skipped. A skipped predecessor counts as passed — the
+    /// user chose to leave it for later — but an unfinished one blocks
+    /// the successor, so a step never renders against facts it has
+    /// not been given (a mailbox before a profile, a send before
+    /// drafts exist).
+    static func canSelect(_ step: WalkthroughStep, summary: Summary?, mail: MailFacts,
+                          skipped: Set<String>, reviewed: Bool = false) -> Bool {
+        guard let index = WalkthroughStep.allCases.firstIndex(of: step) else { return false }
+        return WalkthroughStep.allCases.prefix(index).allSatisfy { earlier in
+            skipped.contains(earlier.id)
+                || (summary.map { earlier.isDone(summary: $0, mail: mail, reviewed: reviewed) } ?? false)
+        }
+    }
+
     /// A setup has started once any step is Done or Skipped.
     static func setupStarted(summary: Summary?, mail: MailFacts, skipped: Set<String>,
                              reviewed: Bool = false) -> Bool {
