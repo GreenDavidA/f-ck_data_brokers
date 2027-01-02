@@ -94,6 +94,7 @@ final class ViewTests: XCTestCase {
         let records = Records(config: config, loader: { _ in .notSetYet }, poll: false)
         let inspected = try DraftLettersView(tool: tool, records: records, config: config).inspect()
         _ = try inspected.find(text: "Broker One")
+        _ = try inspected.find(text: "Body")
         // The From is the profile address, as on every letter: no From row.
         XCTAssertThrowsError(try inspected.find(text: "From"))
         _ = try inspected.find(viewWithAccessibilityIdentifier: "drafts.open-menu")

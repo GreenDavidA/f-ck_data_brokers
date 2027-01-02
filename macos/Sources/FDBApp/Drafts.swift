@@ -163,6 +163,9 @@ struct DraftLettersView: View {
     @State private var result: DraftsResult
     @State private var selectedID: String?
     @State private var sentResult = ""
+    /// A long letter's mailto link carries only the subject: opening it
+    /// asks first, offering OK (open anyway) or Copy (paste by hand).
+    @State private var showLongLetterConfirm = false
 
     /// Load eagerly, so the first render already lists the drafts;
     /// onAppear reloads after any state change.
@@ -205,6 +208,20 @@ struct DraftLettersView: View {
         }
         .onAppear { loadLetters() }
         .onChange(of: records.load) { loadLetters() }
+        .confirmationDialog("This letter is too long for some mail apps to open in one go.",
+                            isPresented: $showLongLetterConfirm) {
+            Button("OK") {
+                if let letter = selected {
+                    NSWorkspace.shared.open(Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).url)
+                }
+            }
+            Button("Copy") {
+                if let letter = selected { copy(letter.body) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The link opens with only the subject. Copy the letter and paste it in, or press OK and paste it in if the body opens empty.")
+        }
     }
 
     private func detail(_ letter: DraftLetter) -> some View {
@@ -217,6 +234,7 @@ struct DraftLettersView: View {
             if result.simplelogin {
                 Notice(kind: .warning, text: "SimpleLogin is on. Opening a draft manually sends directly to the broker — use Send, then record nothing here.")
             }
+            Text("Body").font(.callout.weight(.semibold))
             ScrollView {
                 Text(letter.body)
                     .textSelection(.enabled)
@@ -225,6 +243,8 @@ struct DraftLettersView: View {
                     .background(Color(nsColor: .textBackgroundColor))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }
+            Button("Copy letter") { copy(letter.body) }
+                .accessibilityIdentifier("drafts.copy-body")
             if !sentResult.isEmpty {
                 Notice(kind: .success, text: sentResult)
             }
@@ -232,7 +252,11 @@ struct DraftLettersView: View {
                 if !result.simplelogin {
                     Menu {
                         Button("My mail app") {
-                            NSWorkspace.shared.open(Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).url)
+                            if Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).needsPaste {
+                                showLongLetterConfirm = true
+                            } else {
+                                NSWorkspace.shared.open(Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).url)
+                            }
                         }
                         .accessibilityIdentifier("drafts.open-mail")
                         Button("Gmail") {
@@ -241,15 +265,11 @@ struct DraftLettersView: View {
                         .accessibilityIdentifier("drafts.open-gmail")
                     } label: {
                         Label("Open in", systemImage: "chevron.down")
+                            .padding(.horizontal, 8)
+                            .frame(minWidth: 128)
                     }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("drafts.open-menu")
-                }
-                Button("Copy letter") { copy(letter.body) }
-                    .accessibilityIdentifier("drafts.copy-body")
-                if Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).needsPaste {
-                    Label("Long letter — if it opens empty, copy and paste it in.", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange)
                 }
                 Spacer()
                 Button("I sent it") { markSent(letter) }
