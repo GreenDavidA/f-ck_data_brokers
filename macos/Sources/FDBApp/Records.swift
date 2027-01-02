@@ -30,6 +30,8 @@ struct FDBState: Decodable {
         let due_at: Double?
         let regional_batch: Bool?
         let via: String?
+        let subject: String?
+        let body: String?
     }
 
     struct Broker: Decodable {
@@ -42,6 +44,8 @@ struct FDBState: Decodable {
     struct MailItem: Decodable {
         let ref: String?
         let label: String?
+        let subject: String?
+        let body: String?
     }
 
     let profile: Profile?
@@ -54,9 +58,10 @@ struct FDBState: Decodable {
     let avoid_apps: Bool?
     let skip: [String]?
     let letters_warning_accepted: Bool?
+    let simplelogin: Bool?
 }
 
-struct Summary {
+struct Summary: Equatable {
     var name = ""
     var email = ""
     /// Every address in the profile, first (top) address first, then the
@@ -240,7 +245,7 @@ enum StateSummary {
     }
 }
 
-enum RecordsLoad {
+enum RecordsLoad: Equatable {
     case notSetYet          // no FDB_HOME configured and no default folder yet
     case unreadable(String) // the file is there but this app cannot make sense of it
     case loaded(Summary)

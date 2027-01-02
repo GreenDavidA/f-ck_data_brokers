@@ -47,8 +47,9 @@ four screens), in `Navigation.swift`:
 **Get started** — Your details (`setup`; place is a picker over the embedded `laws.PLACES` keys),
 Mailbox (`setup --mail …`; refuses before a profile, `clear` excepted; Remember → Keychain),
 Download the list (`brokers`), Write letters (`letters`; one-time warning answered inline),
-Review drafts (a view, not a command: the `outbox/send.html` page `letters` wrote, shown inline;
-plain empty state until the first run), Send what is waiting (`send`; the warning shows as a banner only),
+Review drafts (a view, not a command: a native list + detail over the waiting `.eml` drafts
+in `state.json`, with Open in my mail app / Open in Gmail, copy buttons, and per-letter
+"I sent this one" piping `sent`; plain empty state until the first run), Send what is waiting (`send`; the warning shows as a banner only),
 Record sent by hand (`sent`), Review & send a regional batch (`optout-all`; answers box starts empty).
 
 **Manage requests** — Check inbox (`inbox`), Answer a reply (`reply`; paste until a lone dot, or a file),

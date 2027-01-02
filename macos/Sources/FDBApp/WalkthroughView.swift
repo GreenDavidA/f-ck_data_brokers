@@ -544,16 +544,16 @@ struct WalkthroughView: View {
 
     // MARK: Review, inline
 
-    /// The send page `letters` wrote, shown between writing and
+    /// The drafts `letters` wrote, shown between writing and
     /// sending. Continuing stamps the review (app-side only); it
-    /// refuses while there is no page to have read.
+    /// refuses while there are no drafts to have read.
     private var reviewForm: some View {
         VStack(spacing: 16) {
             WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
                               icon: ScreenIcon.forID("review"),
                               title: WalkthroughStep.review.title, blurb: WalkthroughStep.review.blurb)
             Text(WalkthroughStep.review.detail).font(.callout).foregroundStyle(.secondary)
-            ReviewDraftsView(fileURL: URL(fileURLWithPath: config.sendPageFile))
+            DraftLettersView(tool: tool, records: records, config: config)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if !reviewRefusal.isEmpty {
                 Notice(kind: .warning, text: reviewRefusal)
@@ -573,8 +573,8 @@ struct WalkthroughView: View {
     }
 
     private func continueReview() {
-        guard case .ready = ReviewPageState.load(fileURL: URL(fileURLWithPath: config.sendPageFile)) else {
-            reviewRefusal = "No send page yet — write letters first, then come back and read them."
+        guard !Drafts.load(homeFolder: config.homeFolder).letters.isEmpty else {
+            reviewRefusal = "No drafts yet — write letters first, then come back and read them."
             return
         }
         reviewRefusal = ""

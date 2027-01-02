@@ -550,8 +550,6 @@ struct ScreenView: View {
     /// The Write letters screen is paged (LettersPageView); this is the
     /// current page, reset on seed.
     @State private var lettersPage = 0
-    /// The in-app review of the drafts `letters` just wrote (SendPageView).
-    @State private var showSendPage = false
 
     private var currentPlace: String {
         if case .loaded(let summary) = records.load { return summary.place }
@@ -654,14 +652,10 @@ struct ScreenView: View {
                 }
                 if !lastRun.isEmpty {
                     Notice(kind: lastOK ? .success : .error, text: lastRun)
-                    if screen.id == "letters" && lastOK {
+                    if screen.id == "letters" && lastOK, let navigate {
                         // The CLI's review step: the drafts are written,
                         // not sent — look at them before running Send.
-                        // In the sidebar this goes to the Review drafts
-                        // pane; the sheet stays for the walkthrough.
-                        Button("Review drafts") {
-                            if let navigate { navigate("review") } else { showSendPage = true }
-                        }
+                        Button("Review drafts") { navigate("review") }
                     }
                     if navigate != nil {
                         Button("Show in Log") { navigate?("log") }
@@ -671,9 +665,6 @@ struct ScreenView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(screen.title)
-        .sheet(isPresented: $showSendPage) {
-            SendPageView(fileURL: URL(fileURLWithPath: records.config.sendPageFile))
-        }
         .onAppear(perform: seed)
         .onChange(of: text["provider"]) { applyMailSuggestion() }
         .confirmationDialog("Write to them anyway?", isPresented: $showWarningConfirm) {

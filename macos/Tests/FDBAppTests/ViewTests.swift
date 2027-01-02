@@ -63,11 +63,16 @@ final class ViewTests: XCTestCase {
         _ = try inspected.find(viewWithAccessibilityIdentifier: "screen.run").button()
     }
 
-    func test_review_drafts_pane_shows_empty_state_without_a_send_page() throws {
-        let view = ReviewDraftsView(fileURL: URL(fileURLWithPath:
-            NSTemporaryDirectory() + "fdb-no-such-send-" + UUID().uuidString + "/send.html"))
+    @MainActor
+    func test_draft_letters_view_shows_empty_state_without_drafts() throws {
+        let config = Config(fdbHome: NSTemporaryDirectory() + "fdb-no-drafts-" + UUID().uuidString)
+        let tool = Tool(config: config, executor: { _, _, _, _ in
+            ToolResult(status: 0, out: "", err: "")
+        })
+        let records = Records(config: config, loader: { _ in .notSetYet }, poll: false)
+        let view = DraftLettersView(tool: tool, records: records, config: config)
         let inspected = try view.inspect()
-        _ = try inspected.find(text: "No send page yet")
+        _ = try inspected.find(text: "No drafts waiting")
     }
 
     func test_letter_limit_stepper_clamps_into_1_to_20() throws {

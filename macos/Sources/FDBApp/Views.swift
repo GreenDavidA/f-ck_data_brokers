@@ -97,7 +97,8 @@ struct ContentView: View {
         case "schedule":
             ScheduleView(config: config, navigate: { selection = $0 })
         case "review":
-            ReviewDraftsView(fileURL: URL(fileURLWithPath: config.sendPageFile))
+            DraftLettersView(tool: tool, records: records, config: config)
+                .navigationTitle("Review drafts")
         case "":
             ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
                                    description: Text("Pick something from the list."))
