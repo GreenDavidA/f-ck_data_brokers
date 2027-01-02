@@ -63,6 +63,13 @@ final class ViewTests: XCTestCase {
         _ = try inspected.find(viewWithAccessibilityIdentifier: "screen.run").button()
     }
 
+    func test_review_drafts_pane_shows_empty_state_without_a_send_page() throws {
+        let view = ReviewDraftsView(fileURL: URL(fileURLWithPath:
+            NSTemporaryDirectory() + "fdb-no-such-send-" + UUID().uuidString + "/send.html"))
+        let inspected = try view.inspect()
+        _ = try inspected.find(text: "No send page yet")
+    }
+
     func test_letter_limit_stepper_clamps_into_1_to_20() throws {
         var value = "0"
         let view = LetterLimitControl(label: "How many letters", value: Binding(get: { value }, set: { value = $0 }))

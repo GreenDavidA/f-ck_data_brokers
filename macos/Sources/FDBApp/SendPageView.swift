@@ -9,6 +9,18 @@ import AppKit
 import SwiftUI
 import WebKit
 
+/// Whether the review page exists yet — the one decision both the
+/// sheet and the sidebar pane make, kept out of the views so it can
+/// be tested without rendering.
+enum ReviewPageState: Equatable {
+    case ready(URL)
+    case missing
+
+    static func load(fileURL: URL) -> ReviewPageState {
+        FileManager.default.fileExists(atPath: fileURL.path) ? .ready(fileURL) : .missing
+    }
+}
+
 struct SendPageView: View {
     let fileURL: URL
     @Environment(\.dismiss) private var dismiss
@@ -23,9 +35,10 @@ struct SendPageView: View {
             }
             .padding(12)
             Divider()
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                SendPageWebView(fileURL: fileURL)
-            } else {
+            switch ReviewPageState.load(fileURL: fileURL) {
+            case .ready(let url):
+                SendPageWebView(fileURL: url)
+            case .missing:
                 ContentUnavailableView("No send page yet",
                                        systemImage: "doc.text",
                                        description: Text("Write letters first — the send page is generated when drafts are written."))
@@ -47,9 +60,10 @@ struct ReviewDraftsView: View {
                 .font(.callout).foregroundStyle(.secondary)
                 .padding(12)
             Divider()
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                SendPageWebView(fileURL: fileURL)
-            } else {
+            switch ReviewPageState.load(fileURL: fileURL) {
+            case .ready(let url):
+                SendPageWebView(fileURL: url)
+            case .missing:
                 ContentUnavailableView("No send page yet",
                                        systemImage: "doc.text",
                                        description: Text("Write letters first — the send page is generated when drafts are written."))
