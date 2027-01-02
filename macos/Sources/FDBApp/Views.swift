@@ -153,10 +153,28 @@ struct DashboardView: View {
     @ObservedObject var records: Records
     @ObservedObject var config: Config
     let navigate: (String) -> Void
+    // The mail and schedule facts come from disk in the app; tests
+    // inject fakes, as Records does with its state loader.
+    private let mailLoader: (String) -> MailFacts
+    private let scheduleLoader: (String) -> ScheduleFacts?
+    private let scheduleInstalledAt: (String) -> Bool
 
-    private var mail: MailFacts { MailFacts.load(fromPath: config.mailFile) }
-    private var scheduleInstalled: Bool { ScheduleFacts.installed(atPath: config.plistFile) }
-    private var schedule: ScheduleFacts? { ScheduleFacts.load(fromPath: config.plistFile) }
+    init(tool: Tool, records: Records, config: Config, navigate: @escaping (String) -> Void,
+         mailLoader: @escaping (String) -> MailFacts = MailFacts.load,
+         scheduleLoader: @escaping (String) -> ScheduleFacts? = ScheduleFacts.load,
+         scheduleInstalledAt: @escaping (String) -> Bool = ScheduleFacts.installed) {
+        _tool = ObservedObject(wrappedValue: tool)
+        _records = ObservedObject(wrappedValue: records)
+        _config = ObservedObject(wrappedValue: config)
+        self.navigate = navigate
+        self.mailLoader = mailLoader
+        self.scheduleLoader = scheduleLoader
+        self.scheduleInstalledAt = scheduleInstalledAt
+    }
+
+    private var mail: MailFacts { mailLoader(config.mailFile) }
+    private var scheduleInstalled: Bool { scheduleInstalledAt(config.plistFile) }
+    private var schedule: ScheduleFacts? { scheduleLoader(config.plistFile) }
 
     var body: some View {
         switch records.load {
@@ -172,6 +190,14 @@ struct DashboardView: View {
             let widgets = DashboardModel.widgets(summary: summary, mail: mail,
                                                  scheduleInstalled: scheduleInstalled, schedule: schedule)
             List {
+                Section("At a glance") {
+                    HStack(spacing: 12) {
+                        ForEach(DashboardModel.overviewStats(summary: summary)) { stat in
+                            statTile(stat)
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                }
                 Section("Overview") {
                     HStack(spacing: 12) {
                         Image(systemName: "person").font(.title2).foregroundStyle(.tint)
@@ -200,8 +226,7 @@ struct DashboardView: View {
                 if !widgets.isEmpty {
                     Section("Needs attention") {
                         ForEach(widgets) { widget in
-                            NavigationRow(title: widget.title, detail: widget.detail,
-                                          systemImage: widget.systemImage) { navigate(widget.destination) }
+                            widgetCard(widget)
                         }
                     }
                 }
@@ -240,6 +265,50 @@ struct DashboardView: View {
 
     private func stanceRow(_ label: String, _ value: String, _ destination: String) -> some View {
         NavigationRow(title: label, trailing: value) { navigate(destination) }
+    }
+
+    /// One "At a glance" tile: the count large, the label under it,
+    /// the icon in a tinted circle. Overdue turns red when it is not
+    /// zero — the only tile that means work is already late.
+    private func statTile(_ stat: OverviewStat) -> some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().fill((stat.attention ? Color.red : Color.accentColor).opacity(0.15))
+                    .frame(width: 36, height: 36)
+                Image(systemName: stat.systemImage)
+                    .foregroundStyle(stat.attention ? Color.red : Color.accentColor)
+            }
+            Text(String(stat.value)).font(.title2.bold())
+            Text(stat.label).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("dashboard.stat." + stat.id)
+    }
+
+    /// A needs-attention card: tinted icon, title and detail, chevron.
+    /// Attention widgets (warning, held, chase, bounced, cant-send)
+    /// carry the red tint; the rest use the accent.
+    private func widgetCard(_ widget: DashboardWidget) -> some View {
+        Button { navigate(widget.destination) } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill((widget.isAttention ? Color.red : Color.accentColor).opacity(0.15))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: widget.systemImage)
+                        .foregroundStyle(widget.isAttention ? Color.red : Color.accentColor)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(widget.title).font(.callout.weight(.semibold))
+                    Text(widget.detail).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("dashboard.widget." + widget.id)
     }
 
     private func runQuick(_ argv: [String]) {

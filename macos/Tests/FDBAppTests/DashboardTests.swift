@@ -76,6 +76,19 @@ struct DashboardTests {
                 == [["auto"], ["inbox"]], "D10: bare argv, inbox only once mail.json exists")
     }
 
+    @Test("overview stats are raw counts, overdue is the only attention tile")
+    func overviewStatsAreRawCounts() {
+        let stats = DashboardModel.overviewStats(summary: summary {
+            $0.waiting = 4; $0.overdue = 2; $0.drafts = 3; $0.answerMailCount = 1
+            $0.finished = 5; $0.total = 20
+        })
+        #expect(stats.map(\.id) == ["waiting", "overdue", "drafts", "finished", "total"])
+        #expect(stats.first { $0.id == "drafts" }?.value == 4, "drafts tile counts the whole send queue")
+        #expect(stats.filter(\.attention).map(\.id) == ["overdue"])
+        let quiet = DashboardModel.overviewStats(summary: summary { $0.waiting = 4 })
+        #expect(!quiet.contains { $0.attention }, "no overdue: nothing is attention")
+    }
+
     @Test("topline chips omit zero and sort descending")
     func toplineChipsOmitZeroAndSortDescending() {
         let chips = DashboardModel.toplineChips(summary: summary {

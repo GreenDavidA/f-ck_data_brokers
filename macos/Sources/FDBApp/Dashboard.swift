@@ -10,6 +10,22 @@ struct DashboardWidget: Identifiable, Equatable {
     let detail: String
     let destination: String  // a screen id, or "schedule"
     let systemImage: String
+
+    /// The widgets that need the eye first: the one-time warning, held
+    /// mail, overdue/refused work, dead addresses, and a schedule that
+    /// cannot send. Presentation only — the condition is already raw.
+    var isAttention: Bool {
+        ["warning", "held", "chase", "bounced", "cant-send"].contains(id)
+    }
+}
+
+/// One tile of the "At a glance" strip: a raw count, nothing derived.
+struct OverviewStat: Identifiable, Equatable {
+    let id: String
+    let label: String
+    let value: Int
+    let systemImage: String
+    let attention: Bool
 }
 
 enum DashboardModel {
@@ -106,6 +122,24 @@ enum DashboardModel {
             actions.append((id: "inbox", title: "Check inbox now", argv: ["inbox"]))
         }
         return actions
+    }
+
+    /// The "At a glance" strip: the counts a person scans first, in
+    /// raw Summary terms. Overdue is the only attention tile — it is
+    /// the one count that means work is already late.
+    static func overviewStats(summary: Summary) -> [OverviewStat] {
+        [
+            OverviewStat(id: "waiting", label: "Waiting", value: summary.waiting,
+                         systemImage: "tray", attention: false),
+            OverviewStat(id: "overdue", label: "Overdue", value: summary.overdue,
+                         systemImage: "clock.badge.exclamationmark", attention: summary.overdue > 0),
+            OverviewStat(id: "drafts", label: "Drafts waiting", value: summary.sendQueueCount,
+                         systemImage: "doc.text", attention: false),
+            OverviewStat(id: "finished", label: "Finished", value: summary.finished,
+                         systemImage: "checkmark.circle", attention: false),
+            OverviewStat(id: "total", label: "Requests", value: summary.total,
+                         systemImage: "list.number", attention: false),
+        ]
     }
 
     /// Topline chips: by-phrase counts, zero omitted, sorted descending — plus the brokers count.
