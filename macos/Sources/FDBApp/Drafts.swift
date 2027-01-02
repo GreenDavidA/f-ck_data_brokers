@@ -234,7 +234,13 @@ struct DraftLettersView: View {
             if result.simplelogin {
                 Notice(kind: .warning, text: "SimpleLogin is on. Opening a draft manually sends directly to the broker — use Send, then record nothing here.")
             }
-            Text("Body").font(.callout.weight(.semibold))
+            HStack(spacing: 8) {
+                Text("Body").font(.callout.weight(.semibold)).frame(width: 64, alignment: .leading)
+                Spacer()
+                Button("Copy") { copy(letter.body) }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("drafts.copy-body")
+            }
             ScrollView {
                 Text(letter.body)
                     .textSelection(.enabled)
@@ -243,8 +249,6 @@ struct DraftLettersView: View {
                     .background(Color(nsColor: .textBackgroundColor))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }
-            Button("Copy letter") { copy(letter.body) }
-                .accessibilityIdentifier("drafts.copy-body")
             if !sentResult.isEmpty {
                 Notice(kind: .success, text: sentResult)
             }

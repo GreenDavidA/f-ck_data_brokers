@@ -98,6 +98,7 @@ final class ViewTests: XCTestCase {
         // The From is the profile address, as on every letter: no From row.
         XCTAssertThrowsError(try inspected.find(text: "From"))
         _ = try inspected.find(viewWithAccessibilityIdentifier: "drafts.open-menu")
+        _ = try inspected.find(viewWithAccessibilityIdentifier: "drafts.copy-body")
         _ = try inspected.find(viewWithAccessibilityIdentifier: "drafts.mark-sent")
     }
 
