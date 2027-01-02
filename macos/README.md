@@ -140,7 +140,10 @@ passes. `scripts/check-drift.py` check 5 polices that separation.
 Three layers cover the CLI boundary, each isolated from the next:
 `MappingTests` pins what a screen *would* pipe; `ToolTests` pins the executor seam (fake
 executor, no subprocess); `LiveCLITests` pipes `Screen.build` output through the real CLI into a
-throwaway `FDB_HOME` and asserts what the tool actually saved (no network commands). UI behaviour
+throwaway `FDB_HOME` and asserts what the tool actually saved, seeding `me-` brokers so the
+list is treated as current and never downloaded. Mail traffic goes to stand-in SMTP/IMAP
+servers (`Tests/FDBAppTests/Fixtures/mock_mail.py`, implicit TLS via `FDB_MAIL_CA_FILE`) —
+never a real mailbox, never `--remember`. UI behaviour
 is tested with ViewInspector (test-only dependency, never linked into the app): `ViewTests`
 renders `FieldControl`/`LetterLimitControl`/`ScreenView` against a fake executor and drives them
 by `.accessibilityIdentifier` (`field.<id>`, `screen.run`/`next`/`back`, `letter-limit`).

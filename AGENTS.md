@@ -25,7 +25,7 @@ Working rules and technical context for coding agents in this repository.
 | `fuck_data_brokers.py` | entry script |
 | `tests/` | unittest suite mirroring CLI behavior, incl. the contract and screen-coverage checks |
 | `contract/` | `extract.py` + generated `commands.json` |
-| `macos/` | the Swift app: SPM package (`Sources/FDBApp`, `Tests/FDBAppTests`; tools 5.9, macOS 14+, no dependencies) + `build.sh` |
+| `macos/` | the Swift app: SPM package (`Sources/FDBApp`, `Tests/FDBAppTests`; tools 6.0, macOS 14+, no runtime dependencies — ViewInspector is test-target only) + `build.sh` |
 | `docs/` | `app-contract.md`, `upstream-contributions.md`, decision records |
 | `GOALS.md` | goals, constraints, current state — wins over this file |
 | `policy.md`, `SECURITY.md` | upstream's project policies; read before any second-track work |
@@ -89,6 +89,50 @@ What each guard covers:
 A failure **names the screen or command to fix**; fix the mapping, never the
 test. After every upstream merge, run all three commands — the merge re-check
 ritual is in `macos/README.md`.
+
+### Testing and injection standards (app)
+
+Priority: a wrong command piped to the CLI is the worse failure than a wrong
+control on screen. Test the pipe first.
+
+- **Dependency injection, by constructor only.** No container, no TCA, no
+  `@Environment` injection. Two external boundaries only: `Tool` takes an
+  executor closure (defaulting to the real `Process` runner) and `Records`
+  takes a `StateFileLoading` loader (default `StateFileLoader`; `poll:` can be
+  switched off). `Config` has a test init that sets explicit values without
+  reading or writing `UserDefaults`. Views keep taking the concrete
+  `Tool`/`Records`.
+- **Extract decisions, don't test views.** Logic that used to live in views
+  lives in pure types (`ProfilePages`, `MailboxPages`, `LaunchGate`, `FormSeed`,
+  `Walkthrough`, `ReviewPageState`) and is tested directly. Views render.
+- **Swift 6, strict concurrency.** `Field`/`Values`/`Run`/`Facts`/`Screen`/
+  `NavGroup`/`NavSubgroup` are `Sendable` with `@Sendable` `build`/`check`
+  closures.
+- **Framework split — never mix in one file.** Pure-decision suites run on
+  Swift Testing (`@Test`, parameterized where the cases are tables); anything
+  touching `Config`, files, the executor or a subprocess stays on XCTest.
+  A failing `XCTAssert*` inside a `@Test` (or `#expect` inside an
+  `XCTestCase`) silently passes; `scripts/check-drift.py` check 5 polices it.
+- **Three layers over the CLI boundary, each isolated from the next:**
+  1. `MappingTests` — what a screen *would* pipe (argv/stdin).
+  2. `ToolTests` — the executor seam, with a fake executor, no subprocess.
+  3. `LiveCLITests` — `Screen.build` output through the real CLI into a
+     throwaway `FDB_HOME`, asserting what the tool actually saved. Seed
+     `me-` (hand-added) brokers so `roster.outdated` treats the list as
+     current and `keep_current` never downloads. Mail traffic goes to
+     stand-in SMTP/IMAP servers (`Tests/FDBAppTests/Fixtures/mock_mail.py`,
+     implicit TLS, cert trusted via `FDB_MAIL_CA_FILE`) — never a real
+     mailbox, and never `--remember` (that writes to the real Keychain).
+- **UI tests are ViewInspector, test-target only** (`Package.resolved`
+  pinned, never linked into the app). Controls carry
+  `.accessibilityIdentifier`s (`field.<id>`, `field.<id>.clear`,
+  `screen.run`/`next`/`back`, `letter-limit`) and `ViewTests` drives them
+  against a fake executor. No black-box driver (XCUITest/Appium) yet.
+- **New-feature checklist:** a mapping test for anything that pipes the CLI;
+  a live test when it should change saved state or talk to a mailbox; a
+  pure-decision test for any extracted type; a ViewInspector test for any
+  new control. A feature that pipes nothing (a pure view over a file, like
+  Review drafts) needs only the decision and view tests.
 
 ## Build and packaging
 
