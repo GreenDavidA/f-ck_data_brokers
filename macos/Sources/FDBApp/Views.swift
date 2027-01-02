@@ -24,7 +24,8 @@ struct ContentView: View {
                                walkthroughDismissed: config.walkthroughDismissed,
                                introSeen: config.introSeen, load: records.load,
                                mail: MailFacts.load(fromPath: config.mailFile),
-                               skipped: WalkthroughSkip.skipped)
+                               skipped: WalkthroughSkip.skipped,
+                               reviewed: WalkthroughReview.reviewed)
     }
 
     var body: some View {
@@ -182,7 +183,8 @@ struct DashboardView: View {
                             Text("\(summary.brokers) brokers on the list").foregroundStyle(.secondary)
                         }
                     }
-                    if !Walkthrough.isComplete(summary: summary, mail: mail, skipped: WalkthroughSkip.skipped) {
+                    if !Walkthrough.isComplete(summary: summary, mail: mail, skipped: WalkthroughSkip.skipped,
+                                               reviewed: WalkthroughReview.reviewed) {
                         Button("Continue setup") { config.showWalkthrough = true }
                             .buttonStyle(.borderedProminent)
                     }

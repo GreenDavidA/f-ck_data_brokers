@@ -35,9 +35,10 @@ secret field values redacted; mirrored to `os.log`).
 First launch (no `state.json` yet) opens the first-run agent splash — the CLI's 36-frame animation,
 ported from `intro.py` (`Agent.swift`/`AgentData.swift`) — then the walkthrough instead of the sidebar.
 The splash plays once per install (app-side `introSeen` stamp, tap/key skips it, static frame under
-reduced motion). The walkthrough itself: Your details,
-Download the list, Mailbox (optional), First letters, Send — Done from raw `state.json` / `mail.json`
-facts, Next on an unfinished step records an app-side skip. Re-entry is the Dashboard's "Continue setup"
+reduced motion). The walkthrough itself: Your details, Mailbox (optional), First letters,
+Review first set of letters, Send — the broker list downloads itself once the details are saved,
+Done from raw `state.json` / `mail.json` facts (the review stamp is app-side), Next on an
+unfinished step records an app-side skip. Re-entry is the Dashboard's "Continue setup"
 banner and Settings → "Run setup again".
 
 The sidebar follows the CLI menu's page names, in journey order. All 35 screens (33 commands; `setup` is

@@ -14,7 +14,8 @@ enum LaunchGate {
 
     static func destination(showWalkthrough: Bool, walkthroughDismissed: Bool,
                             introSeen: Bool, load: RecordsLoad,
-                            mail: MailFacts, skipped: Set<String>) -> Destination {
+                            mail: MailFacts, skipped: Set<String>,
+                            reviewed: Bool = false) -> Destination {
         // The CLI plays its first-run agent only when there is no
         // state.json yet; mirror that with the introSeen stamp, so the
         // splash precedes the walkthrough exactly once per install.
@@ -27,7 +28,8 @@ enum LaunchGate {
         case .loaded(let summary):
             // The walkthrough ends when every step is Done or Skipped —
             // not when the first one saves.
-            return Walkthrough.isComplete(summary: summary, mail: mail, skipped: skipped)
+            return Walkthrough.isComplete(summary: summary, mail: mail, skipped: skipped,
+                                          reviewed: reviewed)
                 ? .main : .walkthrough
         case .unreadable:
             return .main

@@ -1,4 +1,4 @@
-// The first-run walkthrough as a wizard: a welcome screen, then four steps in a two-pane layout
+// The first-run walkthrough as a wizard: a welcome screen, then five steps in a two-pane layout
 // (step list on the left, the current step on the right). Every step renders its form inline in
 // the pane — there are no sheets or modals in the walkthrough.
 // Progress counts steps actually Done or Skipped, never position. Done is state.json / mail.json
@@ -91,23 +91,23 @@ struct WalkthroughView: View {
     /// The letters step is paged like the sidebar screen (LettersPageView);
     /// reset whenever the inline form is re-seeded.
     @State private var lettersPage = 0
-    /// Letters written, not yet reviewed: the step pauses here instead of
-    /// advancing to Send, as the CLI prints its send page for review
-    /// before "send" is run. Reset whenever the inline form is re-seeded.
-    @State private var lettersReviewed = false
-    /// The in-app review of the drafts just written (SendPageView).
-    @State private var showSendPage = false
+    /// The review step's refusal when Continue is tapped with no send
+    /// page to have read.
+    @State private var reviewRefusal = ""
 
     /// A setup has started once any step is Done or Skipped.
     private var setupStarted: Bool {
-        Walkthrough.setupStarted(summary: summary, mail: mail, skipped: WalkthroughSkip.skipped)
+        Walkthrough.setupStarted(summary: summary, mail: mail, skipped: WalkthroughSkip.skipped,
+                                 reviewed: WalkthroughReview.reviewed)
     }
 
     /// Continue: pick up at the first step that is not actually Done —
     /// a skipped step is unfinished work, not a finished one. A fresh
     /// start begins at Your details.
     private func beginWalkthrough() {
-        selectedStep = summary.flatMap { Walkthrough.firstUnfinished(summary: $0, mail: mail) } ?? .details
+        selectedStep = summary.flatMap {
+            Walkthrough.firstUnfinished(summary: $0, mail: mail, reviewed: WalkthroughReview.reviewed)
+        } ?? .details
         started = true
     }
 
@@ -116,6 +116,7 @@ struct WalkthroughView: View {
     /// clearing a saved value goes through the CLI's "-" answers.
     private func restartWalkthrough() {
         WalkthroughSkip.clearAll()
+        WalkthroughReview.clear()
         profilePage = 0
         mailboxPage = 0
         selectedStep = .details
@@ -137,12 +138,14 @@ struct WalkthroughView: View {
 
     private var completedCount: Int {
         Walkthrough.completedCount(summary: summary, mail: mail,
-                                   skipped: WalkthroughSkip.skipped, selected: selectedStep)
+                                   skipped: WalkthroughSkip.skipped, selected: selectedStep,
+                                   reviewed: WalkthroughReview.reviewed)
     }
 
     private func status(of step: WalkthroughStep, isCurrent: Bool) -> String {
         Walkthrough.status(of: step, summary: summary, mail: mail,
-                           skipped: WalkthroughSkip.skipped, isCurrent: isCurrent)
+                           skipped: WalkthroughSkip.skipped, isCurrent: isCurrent,
+                           reviewed: WalkthroughReview.reviewed)
     }
 
     private func statusIcon(_ status: String) -> String {
@@ -187,7 +190,7 @@ struct WalkthroughView: View {
                 }
             }
             .padding(.vertical, 4)
-            Text("Four short steps, a few minutes. The broker list downloads itself once your details "
+            Text("Five short steps, a few minutes. The broker list downloads itself once your details "
                 + "are saved. Everything stays on this Mac, and you can skip any step and come back to it later.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -258,6 +261,10 @@ struct WalkthroughView: View {
                 // how many and which kind, then the filters, then the
                 // phone page for Hong Kong and Taiwan only.
                 lettersInlineForm(step: step, screen: screen)
+            } else if step == .review {
+                // The fifth step: the send page `letters` wrote, inline,
+                // between writing and sending. Nothing runs here.
+                reviewForm
             } else if let screen = Catalog.screens.first(where: { $0.id == step.destination }) {
                 // Send, inline too, not a sheet: the same FieldControls,
                 // with the primary button running the screen's own
@@ -430,33 +437,22 @@ struct WalkthroughView: View {
                 }
                 .buttonStyle(.borderless)
                 Spacer()
-                if lettersReviewed {
-                    Button("Review drafts") { showSendPage = true }
-                        .buttonStyle(.borderless)
-                    Button("Continue") { advance() }
+                Button("Skip this step") { advance() }
+                if isLast {
+                    Button(step.actionTitle) { runInline(step: step, screen: screen) }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
+                        .disabled(tool.busy)
                 } else {
-                    Button("Skip this step") { advance() }
-                    if isLast {
-                        Button(step.actionTitle) { runInline(step: step, screen: screen) }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .disabled(tool.busy)
-                    } else {
-                        Button("Next") { nextLettersPage() }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .disabled(tool.busy)
-                    }
+                    Button("Next") { nextLettersPage() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(tool.busy)
                 }
             }
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .sheet(isPresented: $showSendPage) {
-            SendPageView(fileURL: URL(fileURLWithPath: config.sendPageFile))
-        }
         .onAppear { seedInline(screen) }
         .confirmationDialog("Write to them anyway?", isPresented: $showInlineWarning) {
             Button("Write anyway", role: .destructive) {
@@ -491,7 +487,6 @@ struct WalkthroughView: View {
         inlineRefusal = ""
         inlineResult = ""
         lettersPage = 0
-        lettersReviewed = false
     }
 
     @ViewBuilder
@@ -533,13 +528,10 @@ struct WalkthroughView: View {
             let result = await tool.run(built.argv, stdin: built.stdin, secrets: secrets)
             records.refresh()
             if screen.notifies { Notify.fromRun(before: before, after: summary, result: result) }
-            if step == .letters && result.ok, let summary, step.isDone(summary: summary, mail: mail) {
-                // Pause for review: the CLI prints its send page after
-                // `letters` and the user reads the drafts before `send`.
-                // Advancing straight to Send would skip that step.
-                lettersReviewed = true
-                inlineResult = "Drafts written. Review them on the send page before sending — nothing has been sent yet."
-            } else if result.ok, let summary, step.isDone(summary: summary, mail: mail) {
+            if result.ok, let summary,
+               step.isDone(summary: summary, mail: mail, reviewed: WalkthroughReview.reviewed) {
+                // The next step is the review: a successful letters run
+                // lands there, not on Send, so the drafts are read first.
                 selectedStep = stepIndex + 1 < WalkthroughStep.allCases.count
                     ? WalkthroughStep.allCases[stepIndex + 1] : nil
             } else if result.ok {
@@ -548,6 +540,46 @@ struct WalkthroughView: View {
                 inlineRefusal = "It stopped (exit \(result.status)) — its words are in the Log."
             }
         }
+    }
+
+    // MARK: Review, inline
+
+    /// The send page `letters` wrote, shown between writing and
+    /// sending. Continuing stamps the review (app-side only); it
+    /// refuses while there is no page to have read.
+    private var reviewForm: some View {
+        VStack(spacing: 16) {
+            WalkthroughHeader(completed: completedCount, total: WalkthroughStep.allCases.count,
+                              icon: ScreenIcon.forID("review"),
+                              title: WalkthroughStep.review.title, blurb: WalkthroughStep.review.blurb)
+            Text(WalkthroughStep.review.detail).font(.callout).foregroundStyle(.secondary)
+            ReviewDraftsView(fileURL: URL(fileURLWithPath: config.sendPageFile))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !reviewRefusal.isEmpty {
+                Notice(kind: .warning, text: reviewRefusal)
+            }
+            HStack(spacing: 12) {
+                Button("Back") { selectedStep = .letters }
+                    .buttonStyle(.borderless)
+                Spacer()
+                Button("Skip this step") { advance() }
+                Button(WalkthroughStep.review.actionTitle) { continueReview() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func continueReview() {
+        guard case .ready = ReviewPageState.load(fileURL: URL(fileURLWithPath: config.sendPageFile)) else {
+            reviewRefusal = "No send page yet — write letters first, then come back and read them."
+            return
+        }
+        reviewRefusal = ""
+        WalkthroughReview.markReviewed()
+        selectedStep = .send
     }
 
     // MARK: Mailbox, inline
@@ -1019,7 +1051,7 @@ struct WalkthroughView: View {
 
     private func advance() {
         let step = WalkthroughStep.allCases[stepIndex]
-        if !(summary.map { step.isDone(summary: $0, mail: mail) } ?? false) {
+        if !(summary.map { step.isDone(summary: $0, mail: mail, reviewed: WalkthroughReview.reviewed) } ?? false) {
             WalkthroughSkip.mark(step)
         }
         if stepIndex + 1 < WalkthroughStep.allCases.count {

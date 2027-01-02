@@ -49,8 +49,8 @@ struct SendPageView: View {
 }
 
 /// The same page as a full sidebar pane (Get started, between Write
-/// letters and Send), for reviewing drafts without a sheet. The
-/// walkthrough's pause keeps the sheet above.
+/// letters and Send) and as the walkthrough's review step, between
+/// writing and sending.
 struct ReviewDraftsView: View {
     let fileURL: URL
 

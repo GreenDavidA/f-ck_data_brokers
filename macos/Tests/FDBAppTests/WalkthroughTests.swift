@@ -8,8 +8,9 @@ import Testing
 @Suite("Walkthrough")
 struct WalkthroughTests {
 
-    private func done(_ step: WalkthroughStep, _ summary: Summary, _ mail: MailFacts = MailFacts()) -> Bool {
-        step.isDone(summary: summary, mail: mail)
+    private func done(_ step: WalkthroughStep, _ summary: Summary, _ mail: MailFacts = MailFacts(),
+                      reviewed: Bool = false) -> Bool {
+        step.isDone(summary: summary, mail: mail, reviewed: reviewed)
     }
 
     @Test("each step is done from raw facts only")
@@ -23,7 +24,17 @@ struct WalkthroughTests {
 
         // The list is not a step: it downloads automatically after the
         // details, so no WalkthroughStep is gated on hasList.
-        #expect(WalkthroughStep.allCases.count == 4)
+        #expect(WalkthroughStep.allCases.count == 5)
+        // Review sits between letters and send, and drafts alone do
+        // not finish it: only a review stamp or a sent first set does.
+        #expect(WalkthroughStep.allCases[3] == .review)
+        summary.drafts = 1
+        #expect(!done(.review, summary), "drafts written, not yet read")
+        #expect(done(.review, summary, MailFacts(), reviewed: true))
+        summary.sentCount = 1
+        #expect(done(.review, summary), "already sent: nothing left to review")
+        summary.drafts = 0
+        summary.sentCount = 0
 
         #expect(!done(.mailbox, summary))
         #expect(done(.mailbox, summary, MailFacts(exists: true)))
@@ -69,7 +80,12 @@ struct WalkthroughTests {
         // Mailbox was skipped, not finished: Continue resumes there,
         // not at the letters step after it.
         #expect(Walkthrough.firstUnfinished(summary: summary, mail: MailFacts()) == .mailbox)
+        // Drafts written but not yet reviewed: Continue resumes at the
+        // review step, not straight at Send.
         summary.drafts = 1
+        #expect(Walkthrough.firstUnfinished(summary: summary, mail: MailFacts(exists: true)) == .review)
+        #expect(Walkthrough.firstUnfinished(summary: summary, mail: MailFacts(exists: true),
+                                            reviewed: true) == .send)
         summary.sentCount = 1
         #expect(Walkthrough.firstUnfinished(summary: summary, mail: MailFacts(exists: true)) == nil,
                 "every step Done: nothing unfinished to resume at")
@@ -81,6 +97,13 @@ struct WalkthroughTests {
         summary.hasProfile = true
         summary.placeValid = true
         summary.drafts = 1
+        // Review not yet stamped and nothing sent: not complete even
+        // with every other step Done or Skipped.
+        #expect(!Walkthrough.isComplete(summary: summary, mail: MailFacts(exists: true), skipped: []),
+                "the review step is unfinished")
+        #expect(Walkthrough.isComplete(summary: summary, mail: MailFacts(exists: true), skipped: ["send"],
+                                       reviewed: true),
+                "reviewed and send skipped: complete")
         summary.sentCount = 1
         #expect(!Walkthrough.isComplete(summary: summary, mail: MailFacts(), skipped: []),
                 "mailbox is neither Done nor Skipped")
