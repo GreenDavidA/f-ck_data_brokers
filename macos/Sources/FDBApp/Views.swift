@@ -48,6 +48,12 @@ struct ContentView: View {
                             Section(subgroup.name.isEmpty ? group.name : group.name + " › " + subgroup.name) {
                                 ForEach(subgroup.screens) { screen in
                                     Label(screen.title, systemImage: ScreenIcon.forID(screen.id)).tag(screen.id)
+                                    // Review drafts is a view, not a command:
+                                    // it sits between Write letters and Send,
+                                    // showing the page `letters` wrote.
+                                    if screen.id == "letters" {
+                                        Label("Review drafts", systemImage: ScreenIcon.forID("review")).tag("review")
+                                    }
                                 }
                             }
                         }
@@ -89,6 +95,8 @@ struct ContentView: View {
             LogView(tool: tool, config: config)
         case "schedule":
             ScheduleView(config: config, navigate: { selection = $0 })
+        case "review":
+            ReviewDraftsView(fileURL: URL(fileURLWithPath: config.sendPageFile))
         case "":
             ContentUnavailableView("Nothing selected", systemImage: "sidebar.left",
                                    description: Text("Pick something from the list."))

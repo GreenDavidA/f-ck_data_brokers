@@ -35,6 +35,30 @@ struct SendPageView: View {
     }
 }
 
+/// The same page as a full sidebar pane (Get started, between Write
+/// letters and Send), for reviewing drafts without a sheet. The
+/// walkthrough's pause keeps the sheet above.
+struct ReviewDraftsView: View {
+    let fileURL: URL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("The drafts `letters` wrote, as the tool printed them. Nothing here is sent until you run Send.")
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(12)
+            Divider()
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                SendPageWebView(fileURL: fileURL)
+            } else {
+                ContentUnavailableView("No send page yet",
+                                       systemImage: "doc.text",
+                                       description: Text("Write letters first — the send page is generated when drafts are written."))
+            }
+        }
+        .navigationTitle("Review drafts")
+    }
+}
+
 struct SendPageWebView: NSViewRepresentable {
     let fileURL: URL
 

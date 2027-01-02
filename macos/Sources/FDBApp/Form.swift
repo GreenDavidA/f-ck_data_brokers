@@ -657,7 +657,11 @@ struct ScreenView: View {
                     if screen.id == "letters" && lastOK {
                         // The CLI's review step: the drafts are written,
                         // not sent — look at them before running Send.
-                        Button("Review drafts") { showSendPage = true }
+                        // In the sidebar this goes to the Review drafts
+                        // pane; the sheet stays for the walkthrough.
+                        Button("Review drafts") {
+                            if let navigate { navigate("review") } else { showSendPage = true }
+                        }
                     }
                     if navigate != nil {
                         Button("Show in Log") { navigate?("log") }

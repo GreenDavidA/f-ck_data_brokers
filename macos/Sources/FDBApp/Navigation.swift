@@ -27,6 +27,7 @@ enum ScreenIcon {
         case "telecom": return "antenna.radiowaves.left.and.right"
         case "skip": return "forward"
         case "letters": return "doc.text"
+        case "review": return "eye"
         case "forms": return "doc.richtext"
         case "optout-all": return "paperplane.circle"
         case "optout": return "doc"

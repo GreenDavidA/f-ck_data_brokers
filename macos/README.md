@@ -46,7 +46,8 @@ four screens), in `Navigation.swift`:
 **Get started** — Your details (`setup`; place is a picker over the embedded `laws.PLACES` keys),
 Mailbox (`setup --mail …`; refuses before a profile, `clear` excepted; Remember → Keychain),
 Download the list (`brokers`), Write letters (`letters`; one-time warning answered inline),
-Send what is waiting (`send`; the warning shows as a banner only),
+Review drafts (a view, not a command: the `outbox/send.html` page `letters` wrote, shown inline;
+plain empty state until the first run), Send what is waiting (`send`; the warning shows as a banner only),
 Record sent by hand (`sent`), Review & send a regional batch (`optout-all`; answers box starts empty).
 
 **Manage requests** — Check inbox (`inbox`), Answer a reply (`reply`; paste until a lone dot, or a file),
