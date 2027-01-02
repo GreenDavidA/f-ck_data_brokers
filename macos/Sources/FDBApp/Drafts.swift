@@ -25,6 +25,10 @@ struct DraftLetter: Identifiable, Equatable, Sendable {
     let to: String
     let subject: String
     let body: String
+    /// The From is the profile's own address — the same on every letter
+    /// unless a catch-all alias domain gives each broker its own. The
+    /// HTML page omits the From line in that case, and so does this.
+    let fromIsStandard: Bool
 
     var id: String { ref + ":" + label }
 
@@ -78,13 +82,15 @@ enum Drafts {
                 return DraftLetter(ref: entry.ref, label: entry.label,
                                    brokerName: broker?.name ?? entry.ref,
                                    from: parsed.from, to: parsed.to,
-                                   subject: parsed.subject, body: parsed.body)
+                                   subject: parsed.subject, body: parsed.body,
+                                   fromIsStandard: parsed.from == state.profile?.email)
             }
             guard let subject = entry.fallback.subject, let body = entry.fallback.body,
                   let to = broker?.email, let from = state.profile?.email else { return nil }
             return DraftLetter(ref: entry.ref, label: entry.label,
                                brokerName: broker?.name ?? entry.ref,
-                               from: from, to: to, subject: subject, body: body)
+                               from: from, to: to, subject: subject, body: body,
+                               fromIsStandard: true)
         }
         return DraftsResult(
             letters: letters.sorted {
@@ -154,9 +160,20 @@ struct DraftLettersView: View {
     @ObservedObject var records: Records
     @ObservedObject var config: Config
 
-    @State private var result = DraftsResult(letters: [], simplelogin: false)
+    @State private var result: DraftsResult
     @State private var selectedID: String?
     @State private var sentResult = ""
+
+    /// Load eagerly, so the first render already lists the drafts;
+    /// onAppear reloads after any state change.
+    init(tool: Tool, records: Records, config: Config) {
+        self.tool = tool
+        self.records = records
+        self.config = config
+        let loaded = Drafts.load(homeFolder: config.homeFolder)
+        _result = State(initialValue: loaded)
+        _selectedID = State(initialValue: loaded.letters.first?.id)
+    }
 
     private var selected: DraftLetter? {
         result.letters.first { $0.id == selectedID } ?? result.letters.first
@@ -172,6 +189,7 @@ struct DraftLettersView: View {
                     List(result.letters, selection: $selectedID) { letter in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(letter.brokerName).font(.callout.weight(.semibold))
+                                .lineLimit(1).truncationMode(.tail)
                             Text(letter.ref + " · " + letter.kind).font(.caption).foregroundStyle(.secondary)
                             Text(letter.subject).font(.caption).foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -179,7 +197,7 @@ struct DraftLettersView: View {
                         .tag(letter.id)
                         .accessibilityIdentifier("draft." + letter.ref)
                     }
-                    .frame(width: 300)
+                    .frame(width: 230)
                     Divider()
                     if let letter = selected { detail(letter) }
                 }
@@ -190,15 +208,14 @@ struct DraftLettersView: View {
     }
 
     private func detail(_ letter: DraftLetter) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            headerRow("From", letter.from, copyID: "from")
+        VStack(alignment: .leading, spacing: 10) {
+            if !letter.fromIsStandard {
+                headerRow("From", letter.from, copyID: "from")
+            }
             headerRow("To", letter.to, copyID: "to")
             headerRow("Subject", letter.subject, copyID: "subject")
             if result.simplelogin {
                 Notice(kind: .warning, text: "SimpleLogin is on. Opening a draft manually sends directly to the broker — use Send, then record nothing here.")
-            }
-            if Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).needsPaste {
-                Notice(kind: .warning, text: "This letter is too long for some mail apps to open in one go. If it opens empty, copy the letter and paste it in.")
             }
             ScrollView {
                 Text(letter.body)
@@ -211,27 +228,37 @@ struct DraftLettersView: View {
             if !sentResult.isEmpty {
                 Notice(kind: .success, text: sentResult)
             }
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 if !result.simplelogin {
-                    Button("Open in my mail app") {
-                        NSWorkspace.shared.open(Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).url)
+                    Menu {
+                        Button("My mail app") {
+                            NSWorkspace.shared.open(Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).url)
+                        }
+                        .accessibilityIdentifier("drafts.open-mail")
+                        Button("Gmail") {
+                            NSWorkspace.shared.open(Drafts.gmailURL(to: letter.to, subject: letter.subject, body: letter.body))
+                        }
+                        .accessibilityIdentifier("drafts.open-gmail")
+                    } label: {
+                        Label("Open in", systemImage: "chevron.down")
                     }
-                    .accessibilityIdentifier("drafts.open-mail")
-                    Button("Open in Gmail") {
-                        NSWorkspace.shared.open(Drafts.gmailURL(to: letter.to, subject: letter.subject, body: letter.body))
-                    }
-                    .accessibilityIdentifier("drafts.open-gmail")
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("drafts.open-menu")
                 }
                 Button("Copy letter") { copy(letter.body) }
                     .accessibilityIdentifier("drafts.copy-body")
+                if Drafts.mailto(to: letter.to, subject: letter.subject, body: letter.body).needsPaste {
+                    Label("Long letter — if it opens empty, copy and paste it in.", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
                 Spacer()
-                Button("I sent this one") { markSent(letter) }
+                Button("I sent it") { markSent(letter) }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("drafts.mark-sent")
                     .disabled(tool.busy)
             }
         }
-        .padding(16)
+        .padding(12)
     }
 
     private func headerRow(_ label: String, _ value: String, copyID: String) -> some View {

@@ -38,6 +38,8 @@ func testBuildSelectsWaitingDrafts() throws {
     let result = Drafts.build(state: state, eml: eml)
     #expect(result.letters.map(\.ref) == ["req-1", "req-3"], "form drafts and sent first letters stay out")
     #expect(result.letters.first?.from == "alias@optout.example.com", "the .eml From wins over the profile email")
+    #expect(!result.letters.first!.fromIsStandard, "a per-broker alias From is not the standard one")
+    #expect(result.letters.last?.fromIsStandard == true, "the profile address itself is standard")
     #expect(result.letters.last?.sentReference == "req-3:reminder")
     #expect(result.letters.first?.sentReference == "req-1")
 }

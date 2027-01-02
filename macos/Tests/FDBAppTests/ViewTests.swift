@@ -75,6 +75,31 @@ final class ViewTests: XCTestCase {
         _ = try inspected.find(text: "No drafts waiting")
     }
 
+    @MainActor
+    func test_draft_detail_hides_the_from_row_for_a_standard_address() throws {
+        let home = NSTemporaryDirectory() + "fdb-draft-" + UUID().uuidString
+        try FileManager.default.createDirectory(atPath: home + "/outbox", withIntermediateDirectories: true)
+        try """
+        {"profile": {"name": "Avery", "email": "avery@example.com"},
+         "brokers": {"b1": {"name": "Broker One", "email": "one@example.com"}},
+         "requests": {"req-1": {"ref": "req-1", "broker": "b1", "state": "draft", "subject": "S1", "body": "B1"}}}
+        """.write(toFile: home + "/state.json", atomically: true, encoding: .utf8)
+        try "From: avery@example.com\nTo: one@example.com\nSubject: S1\n\nB1\n"
+            .write(toFile: home + "/outbox/req-1-request.eml", atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        let config = Config(fdbHome: home)
+        let tool = Tool(config: config, executor: { _, _, _, _ in
+            ToolResult(status: 0, out: "", err: "")
+        })
+        let records = Records(config: config, loader: { _ in .notSetYet }, poll: false)
+        let inspected = try DraftLettersView(tool: tool, records: records, config: config).inspect()
+        _ = try inspected.find(text: "Broker One")
+        // The From is the profile address, as on every letter: no From row.
+        XCTAssertThrowsError(try inspected.find(text: "From"))
+        _ = try inspected.find(viewWithAccessibilityIdentifier: "drafts.open-menu")
+        _ = try inspected.find(viewWithAccessibilityIdentifier: "drafts.mark-sent")
+    }
+
     func test_letter_limit_stepper_clamps_into_1_to_20() throws {
         var value = "0"
         let view = LetterLimitControl(label: "How many letters", value: Binding(get: { value }, set: { value = $0 }))
