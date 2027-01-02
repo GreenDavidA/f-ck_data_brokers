@@ -230,14 +230,8 @@ struct DashboardView: View {
                         }
                     }
                 }
-                Section("By state") {
-                    ForEach(DashboardModel.toplineChips(summary: summary), id: \.phrase) { chip in
-                        HStack {
-                            Text(chip.phrase)
-                            Spacer()
-                            Text(String(chip.count)).foregroundStyle(.secondary)
-                        }
-                    }
+                Section("Requests by state") {
+                    stateBreakdown(summary)
                 }
                 Section("Your settings") {
                     stanceRow("Work contacts", summary.business ? "written to" : "not written to", "business")
@@ -267,23 +261,72 @@ struct DashboardView: View {
         NavigationRow(title: label, trailing: value) { navigate(destination) }
     }
 
-    /// One "At a glance" tile: the count large, the label under it,
-    /// the icon in a tinted circle. Overdue turns red when it is not
-    /// zero — the only tile that means work is already late.
+    /// One "At a glance" tile: the count is the biggest thing on the
+    /// tile and carries the tone colour; the icon is small, and the
+    /// label is a plain subheadline. Colour means action: red is
+    /// already late, orange is waiting to go, green is done.
     private func statTile(_ stat: OverviewStat) -> some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().fill((stat.attention ? Color.red : Color.accentColor).opacity(0.15))
-                    .frame(width: 36, height: 36)
-                Image(systemName: stat.systemImage)
-                    .foregroundStyle(stat.attention ? Color.red : Color.accentColor)
-            }
-            Text(String(stat.value)).font(.title2.bold())
-            Text(stat.label).font(.caption).foregroundStyle(.secondary)
+        VStack(spacing: 4) {
+            Image(systemName: stat.systemImage).font(.title3)
+                .foregroundStyle(toneColor(stat.tone))
+            Text(String(stat.value)).font(.title.bold())
+                .foregroundStyle(toneColor(stat.tone))
+            Text(stat.label).font(.subheadline).foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
         .accessibilityIdentifier("dashboard.stat." + stat.id)
+    }
+
+    private func toneColor(_ tone: OverviewStat.Tone) -> Color {
+        switch tone {
+        case .attention: return .red
+        case .action: return .orange
+        case .success: return .green
+        case .neutral: return .secondary
+        }
+    }
+
+    private static let breakdownPalette: [Color] = [
+        .accentColor, .blue, .green, .orange, .purple, .pink, .teal, .brown, .gray,
+    ]
+
+    private func breakdownColor(_ index: Int) -> Color {
+        Self.breakdownPalette[index % Self.breakdownPalette.count]
+    }
+
+    /// "Requests by state" as a proportional stacked bar with a legend,
+    /// so the distribution reads at a glance instead of as more rows.
+    @ViewBuilder
+    private func stateBreakdown(_ summary: Summary) -> some View {
+        let chips = DashboardModel.toplineChips(summary: summary)
+        Group {
+            if chips.isEmpty {
+                Text("No requests yet.").foregroundStyle(.secondary)
+            } else {
+                let total = chips.reduce(0) { $0 + $1.count }
+                GeometryReader { proxy in
+                    HStack(spacing: 2) {
+                        ForEach(Array(chips.enumerated()), id: \.element.phrase) { index, chip in
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(breakdownColor(index))
+                                .frame(width: max(4, proxy.size.width * CGFloat(chip.count) / CGFloat(total)))
+                        }
+                    }
+                }
+                .frame(height: 14)
+                ForEach(Array(chips.enumerated()), id: \.element.phrase) { index, chip in
+                    HStack(spacing: 6) {
+                        Circle().fill(breakdownColor(index)).frame(width: 8, height: 8)
+                        Text(chip.phrase)
+                        Spacer()
+                        Text(String(chip.count)).foregroundStyle(.secondary)
+                    }
+                    .font(.caption)
+                }
+            }
+        }
     }
 
     /// A needs-attention card: tinted icon, title and detail, chevron.

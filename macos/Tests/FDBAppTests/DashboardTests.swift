@@ -76,17 +76,21 @@ struct DashboardTests {
                 == [["auto"], ["inbox"]], "D10: bare argv, inbox only once mail.json exists")
     }
 
-    @Test("overview stats are raw counts, overdue is the only attention tile")
+    @Test("overview stats run in lifecycle order with tone by action needed")
     func overviewStatsAreRawCounts() {
         let stats = DashboardModel.overviewStats(summary: summary {
             $0.waiting = 4; $0.overdue = 2; $0.drafts = 3; $0.answerMailCount = 1
             $0.finished = 5; $0.total = 20
         })
-        #expect(stats.map(\.id) == ["waiting", "overdue", "drafts", "finished", "total"])
+        #expect(stats.map(\.id) == ["drafts", "waiting", "overdue", "finished", "total"],
+                "drafts, waiting, overdue, finished, total: the letter's life")
         #expect(stats.first { $0.id == "drafts" }?.value == 4, "drafts tile counts the whole send queue")
-        #expect(stats.filter(\.attention).map(\.id) == ["overdue"])
+        #expect(stats.first { $0.id == "overdue" }?.tone == .attention)
+        #expect(stats.first { $0.id == "drafts" }?.tone == .action)
+        #expect(stats.first { $0.id == "finished" }?.tone == .success)
         let quiet = DashboardModel.overviewStats(summary: summary { $0.waiting = 4 })
-        #expect(!quiet.contains { $0.attention }, "no overdue: nothing is attention")
+        #expect(quiet.allSatisfy { $0.tone == .neutral || $0.tone == .success },
+                "no overdue or drafts: nothing needs action")
     }
 
     @Test("topline chips omit zero and sort descending")

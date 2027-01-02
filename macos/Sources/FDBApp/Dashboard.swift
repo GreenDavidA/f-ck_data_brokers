@@ -20,12 +20,19 @@ struct DashboardWidget: Identifiable, Equatable {
 }
 
 /// One tile of the "At a glance" strip: a raw count, nothing derived.
+/// The tone is the only colour rule: red means work is already late,
+/// orange means action is waiting, green means done, grey is plain
+/// information — never a judgement the CLI would not make.
 struct OverviewStat: Identifiable, Equatable {
+    enum Tone: Equatable {
+        case attention, action, success, neutral
+    }
+
     let id: String
     let label: String
     let value: Int
     let systemImage: String
-    let attention: Bool
+    let tone: Tone
 }
 
 enum DashboardModel {
@@ -124,21 +131,23 @@ enum DashboardModel {
         return actions
     }
 
-    /// The "At a glance" strip: the counts a person scans first, in
-    /// raw Summary terms. Overdue is the only attention tile — it is
-    /// the one count that means work is already late.
+    /// The "At a glance" strip, in lifecycle order: what is ready to
+    /// go (drafts), what is in flight (waiting), what of that is
+    /// already late (overdue, a subset of waiting), what is done,
+    /// and the total. Colours follow the tone rule on OverviewStat.
     static func overviewStats(summary: Summary) -> [OverviewStat] {
         [
-            OverviewStat(id: "waiting", label: "Waiting", value: summary.waiting,
-                         systemImage: "tray", attention: false),
-            OverviewStat(id: "overdue", label: "Overdue", value: summary.overdue,
-                         systemImage: "clock.badge.exclamationmark", attention: summary.overdue > 0),
             OverviewStat(id: "drafts", label: "Drafts waiting", value: summary.sendQueueCount,
-                         systemImage: "doc.text", attention: false),
+                         systemImage: "doc.text", tone: summary.sendQueueCount > 0 ? .action : .neutral),
+            OverviewStat(id: "waiting", label: "Waiting", value: summary.waiting,
+                         systemImage: "tray", tone: .neutral),
+            OverviewStat(id: "overdue", label: "Overdue", value: summary.overdue,
+                         systemImage: "clock.badge.exclamationmark",
+                         tone: summary.overdue > 0 ? .attention : .neutral),
             OverviewStat(id: "finished", label: "Finished", value: summary.finished,
-                         systemImage: "checkmark.circle", attention: false),
+                         systemImage: "checkmark.circle", tone: .success),
             OverviewStat(id: "total", label: "Requests", value: summary.total,
-                         systemImage: "list.number", attention: false),
+                         systemImage: "list.number", tone: .neutral),
         ]
     }
 

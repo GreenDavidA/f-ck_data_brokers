@@ -65,6 +65,7 @@ final class DashboardViewTests: XCTestCase {
         _ = try inspected.find(viewWithAccessibilityIdentifier: "dashboard.widget.chase")
         _ = try inspected.find(viewWithAccessibilityIdentifier: "dashboard.widget.send-queue")
         _ = try inspected.find(viewWithAccessibilityIdentifier: "dashboard.widget.forms")
+        _ = try inspected.find(text: "Requests by state")
         XCTAssertThrowsError(try inspected.find(text: "All quiet"))
     }
 
